@@ -25,8 +25,9 @@ the MVP spec see [REQUIREMENT.md](./REQUIREMENT.md).
 
 ## 1. Generate the video store
 
-The backend reads videos from a *store* folder: one `.mp4` / `.webp` / `.json` triple per video, produced by the
-video grabber. Do this once before running the backend.
+videoGrabber produces the original `.mp4` / `.webp` / `.json` triplets. LOCAL can
+serve the original media files directly. The previous JSON loader was removed;
+its replacement startup importer is pending as a separate change.
 
 ```bash
 cd tooling/videoGrabber
@@ -42,13 +43,17 @@ python3 main.py --store=/absolute/path/to/videos --id=10 --videos=../../resource
 
 | Variable                           | Needed for              | Description                                                                                      |
 |------------------------------------|-------------------------|--------------------------------------------------------------------------------------------------|
-| `ENV_PROTUBE_STORE_DIR`            | always                  | Absolute path of the video store folder. **End it with a path separator** (`/` or `\`) — it is used as a `file:` prefix to serve `/media/**`. |
-| `ENV_PROTUBE_STORE_SOURCE`         | optional                | Stable dataset name used to derive public video UUIDs (default: `initial-catalog`). Keep it when moving the store; use a new name for a replacement dataset whose numeric IDs are reused. |
+| `ENV_PROTUBE_STORE_DIR`            | LOCAL                   | Existing readable videoGrabber folder; only originals are served from here. No trailing separator required. |
+| `ENV_PROTUBE_UPLOAD_DIR`           | LOCAL                   | Separate writable directory for UUID uploads; created if absent. Must not equal, contain or be contained in STORE_DIR, including symlink aliases. |
+| `ENV_PROTUBE_MEDIA_MODE`           | storage selection       | `local` (default) or `oci`, independent of the database profile. |
+| `ENV_PROTUBE_MEDIA_BASE_URL`       | OCI                     | HTTPS origin without `/media`. |
+| `ENV_PROTUBE_MEDIA_API_KEY`        | OCI uploads             | Backend-only service key, never sent to React. |
 | `ENV_PROTUBE_GOOGLE_CLIENT_ID`     | Google OAuth login      | Google OAuth client id                                                                           |
 | `ENV_PROTUBE_GOOGLE_CLIENT_SECRET` | Google OAuth login      | Google OAuth client secret                                                                       |
 | `ENV_PROTUBE_FRONTEND_URL`         | optional                | Redirect after Google login. Defaults to `http://localhost:5173/` in dev and `/` in prod.           |
 | `ENV_PROTUBE_DB_USER`              | `prod` profile          | Database user (use `sa` with the default H2 datasource)                                          |
-| `ENV_PROTUBE_DB_PWD`               | `prod` profile          | Database password (empty with the default H2 datasource)                                         |
+| `ENV_PROTUBE_DB_PASS`              | `prod` profile          | PostgreSQL password. |
+| `ENV_PROTUBE_DB_HOST`              | `prod` profile          | `localhost` for a local IDE connection; Compose overrides it with `db`. |
 | `ENV_PROTUBE_DB`                   | `prod` + PostgreSQL     | PostgreSQL database name (see [Using PostgreSQL](#using-postgresql))                              |
 
 Never commit real secrets. Set them in your shell, your OS, or your (local, uncommitted) IDE run configuration.
@@ -56,11 +61,13 @@ Never commit real secrets. Set them in your shell, your OS, or your (local, unco
 ```bash
 # Linux / macOS
 export ENV_PROTUBE_STORE_DIR=/home/me/protube/videos/
+export ENV_PROTUBE_UPLOAD_DIR=/home/me/protube/uploads/
 ```
 
 ```powershell
 # Windows PowerShell (current session)
 $env:ENV_PROTUBE_STORE_DIR = "D:\code\videos\"
+$env:ENV_PROTUBE_UPLOAD_DIR = "D:\code\uploads\"
 ```
 
 ## 3. Development mode
@@ -79,8 +86,8 @@ mvn spring-boot:run
 ```
 
 * Starts on **http://localhost:8080** with the `dev` profile (active by default through the Maven `dev` profile).
-* `dev` uses an in-memory H2 database and loads initial data (`pro_tube.load_initial_data=true`). All data is lost
-  on restart.
+* `dev` uses an in-memory H2 database. The JSON loader has been removed and the
+  replacement importer is pending; fresh H2 starts without catalog videos. Data is lost on restart.
 * From IntelliJ you can instead use the shared **ProtubeBackApplication** run configuration (`.run/`) — edit its
   environment variables to point to your own store folder.
 * CORS is open for `/api/**` and `/auth/**`, so the Vite dev server can call the API directly.

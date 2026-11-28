@@ -1,36 +1,35 @@
 package com.tecnocampus.LS2.protube_back.configuration;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-
 import java.nio.file.Path;
 
 @Configuration
-@Profile("dev & !prod")
 public class MvcConfig implements WebMvcConfigurer {
+    private final LocalMediaStorage local;
 
-    private final String directory;
-
-    public MvcConfig(@Value("${pro_tube.store.dir:}") String directory) {
-        this.directory = directory;
+    public MvcConfig(LocalMediaStorage local) {
+        this.local = local;
     }
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        if (directory.isBlank()) {
+        if (!local.isEnabled()) {
             return;
         }
-
-        String location = Path.of(directory).toAbsolutePath().normalize().toUri().toString();
-        if (!location.endsWith("/")) {
-            location += "/";
-        }
-
-        // Only expose media files, not the JSON metadata alongside them.
+        // Original videoGrabber files. Never expose JSON metadata.
         registry.addResourceHandler("/media/*.mp4", "/media/*.webp")
-                .addResourceLocations(location);
+                .addResourceLocations(location(local.storeDirectory()));
+        // New uploads live in another root; staging directories never match.
+        registry.addResourceHandler("/media/{id:[0-9a-f-]{36}}/video.mp4",
+                        "/media/{id:[0-9a-f-]{36}}/thumbnail.webp")
+                .addResourceLocations(location(local.uploadDirectory()));
+    }
+
+    private String location(Path directory) {
+        String uri = directory.toUri().toString();
+        return uri.endsWith("/") ? uri : uri + "/";
     }
 }

@@ -4,17 +4,25 @@
 
 ### Local video playback
 
-With the backend's `dev` Spring profile, set `ENV_PROTUBE_STORE_DIR` to the
-directory containing the catalog's `.json`, `.mp4` and `.webp` files (matching
-the metadata's `id`). The metadata is imported into H2 and the media files are
-served at `http://localhost:8080/media/<id>.mp4` and `<id>.webp` without login.
-Only MP4 and WebP files are exposed; JSON metadata is not served.
+Set `ENV_PROTUBE_MEDIA_MODE=local` and `ENV_PROTUBE_STORE_DIR` to the original
+videoGrabber folder. Existing MP4/WEBP files do not need renaming or moving.
+Set `ENV_PROTUBE_UPLOAD_DIR` to a separate folder for new uploads, stored as
+`{uuid}/video.mp4` and `{uuid}/thumbnail.webp`. The two directories must not be
+equal or nested in either direction, including symlink aliases. LOCAL startup
+fails if they overlap. Originals are never moved, renamed or written by uploads.
+Spring serves both roots under `/media/`, without exposing JSON or staging files.
+Compose mounts originals read-only and uploads read/write; filesystem identity
+checks also reject overlapping host bind mounts even with different container paths.
 
-The `dev` profile ignores the production variable `ENV_PROTUBE_MEDIA_BASE_URL`,
-so an existing remote URL in `.env` does not disable local playback.
-Use `ENV_PROTUBE_DEV_MEDIA_BASE_URL` only to override the development URL.
-Restart the backend to reimport the catalog after changing this configuration.
-Production continues to use remote storage and does not expose the local directory.
+Storage mode is independent of `dev` (H2) and `prod` (PostgreSQL).
+Both profiles use port 8080; run only one at a time.
+OCI uses `ENV_PROTUBE_MEDIA_MODE=oci`, the remote origin and a backend-only service
+key. Google login still authenticates users in Spring; it is not sent to OCI.
+Uploads require multipart `metadata` (JSON), `file` (MP4) and `thumbnail` (WEBP).
+
+The old JSON loader has been removed. Its replacement, a startup importer using
+stable content-based UUIDs, is a separate pending step: a fresh database has no
+initial catalog yet. Existing data is not deleted.
 
 The project consists of building a web application where the user can watch and comment on videos uploaded by
 themselves and other registered users.

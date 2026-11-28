@@ -29,7 +29,7 @@ import static org.springframework.security.web.context.HttpSessionSecurityContex
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "pro_tube.media.mode=oci")
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
 @Transactional

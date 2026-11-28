@@ -6,6 +6,8 @@ import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.CreateVideoRequestD
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.PublicVideoResponseDTO;
 import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
 import com.tecnocampus.LS2.protube_back.persistance.VideoRepository;
+import com.tecnocampus.LS2.protube_back.services.media.MediaStorageContext;
+import com.tecnocampus.LS2.protube_back.services.media.MediaStorageStrategy;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -24,16 +26,16 @@ public class VideoService {
 
     private final VideoRepository videoRepository;
     private final UserRepository userRepository;
-    private final OciMediaClientService ociMediaClientService;
+    private final MediaStorageContext media;
 
     public VideoService(
             VideoRepository videoRepository,
             UserRepository userRepository,
-            OciMediaClientService ociMediaClientService) {
+            MediaStorageContext media) {
 
         this.videoRepository = videoRepository;
         this.userRepository = userRepository;
-        this.ociMediaClientService = ociMediaClientService;
+        this.media = media;
     }
 
     // UPLOAD VIDEO
@@ -42,6 +44,7 @@ public class VideoService {
     public PublicVideoResponseDTO uploadVideo(
             CreateVideoRequestDTO request,
             MultipartFile file,
+            MultipartFile thumbnail,
             OidcUser principal) {
 
         User user = userRepository.findUserByGoogleSubject(
@@ -53,20 +56,24 @@ public class VideoService {
                     HttpStatus.NOT_FOUND, "User not found");
         }
 
-        // Upload to OCI
-        OciMediaClientService.UploadResponse uploaded =
-                ociMediaClientService.upload(
-                        file,
-                        principal.getIdToken().getTokenValue()
-                );
-
         // Build Video entity and save to database
         Video video = new Video();
+        if (request == null || request.title() == null || request.title().isBlank()
+                || request.duration() == null || request.duration() <= 0 || request.meta() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid video metadata");
+        }
+        if (file == null || thumbnail == null || file.isEmpty() || thumbnail.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Video and thumbnail are required");
+        }
+        if (!"video/mp4".equals(file.getContentType()) || !"image/webp".equals(thumbnail.getContentType())) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Expected MP4 and WEBP files");
+        }
+        MediaStorageStrategy.UploadResponse uploaded = media.upload(video.getId(), file, thumbnail);
 
         video.setTitle(request.title());
         video.setDescription(request.meta().description());
         video.setDuration(request.duration());
-        video.setThumbnail(request.thumbnail());
+        video.setThumbnail(uploaded.thumbnailUrl());
 
         video.setCategories(
                 Category.fromMetadataList(
@@ -75,7 +82,7 @@ public class VideoService {
         );
 
         video.setChannel(user);
-        video.setVideoUrl(uploaded.url());
+        video.setVideoUrl(uploaded.videoUrl());
         video.setStatus(VideoStatus.ACTIVE);
         video.setUploadDate(Instant.now());
         video.setViewCount(0L);

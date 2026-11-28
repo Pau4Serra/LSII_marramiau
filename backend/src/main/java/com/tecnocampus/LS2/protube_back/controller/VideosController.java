@@ -43,11 +43,13 @@ public class VideosController {
     public ResponseEntity<PublicVideoResponseDTO> uploadVideo(
             @RequestPart("metadata") CreateVideoRequestDTO metadata,
             @RequestPart("file") MultipartFile file,
+            @RequestPart("thumbnail") MultipartFile thumbnail,
             @AuthenticationPrincipal OidcUser user) {
 
         PublicVideoResponseDTO response = videoService.uploadVideo(
                 metadata,
                 file,
+                thumbnail,
                 user
         );
 

@@ -2,6 +2,7 @@ package com.tecnocampus.LS2.protube_back.configuration;
 
 import com.tecnocampus.LS2.protube_back.security.GoogleLoginSuccessHandler;
 import com.tecnocampus.LS2.protube_back.security.SecurityConfig;
+import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,15 @@ class MvcConfigTest {
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
+        try {
+            Files.createDirectories(directory.resolve("catalog with spaces"));
+            Files.createDirectories(directory.resolve("uploads"));
+        } catch (java.io.IOException error) {
+            throw new IllegalStateException(error);
+        }
         registry.add("pro_tube.store.dir", () -> directory.resolve("catalog with spaces").toString());
+        registry.add("pro_tube.store.upload-dir", () -> directory.resolve("uploads").toString());
+        registry.add("pro_tube.media.local-base-url", () -> "http://localhost:8080");
     }
 
     @BeforeEach
@@ -60,10 +69,41 @@ class MvcConfigTest {
     }
 
     @Test
-    void doesNotRegisterLocalStorageWhenDirectoryIsBlank() {
+    void doesNotRegisterLocalStorageWhenDisabled() {
         ResourceHandlerRegistry registry = mock(ResourceHandlerRegistry.class);
-        new MvcConfig(" ").addResourceHandlers(registry);
+        new MvcConfig(mock(LocalMediaStorage.class)).addResourceHandlers(registry);
         verifyNoInteractions(registry);
+    }
+
+    @Test
+    void doesNotRegisterLocalStorageInOciMode() {
+        ResourceHandlerRegistry registry = mock(ResourceHandlerRegistry.class);
+        new MvcConfig(new LocalMediaStorage("", "", "http://localhost:8080", "oci")).addResourceHandlers(registry);
+        verifyNoInteractions(registry);
+    }
+
+    @Test
+    void servesUuidPairsButNotStagingOrMetadata() throws Exception {
+        String id = java.util.UUID.randomUUID().toString();
+        Path catalog = directory.resolve("uploads");
+        Path pair = Files.createDirectory(catalog.resolve(id));
+        Files.write(pair.resolve("video.mp4"), new byte[]{0, 1, 2});
+        Files.write(pair.resolve("thumbnail.webp"), new byte[]{3});
+        Files.writeString(pair.resolve("metadata.json"), "private");
+        Files.createDirectories(catalog.resolve(".upload-test"));
+        Files.write(catalog.resolve(".upload-test/video.mp4"), new byte[]{4});
+        mvc.perform(get("/media/" + id + "/video.mp4").header("Range", "bytes=0-1"))
+                .andExpect(status().isPartialContent());
+        mvc.perform(get("/media/" + id + "/thumbnail.webp")).andExpect(status().isOk());
+        mvc.perform(get("/media/" + id + "/metadata.json")).andExpect(status().isNotFound());
+        mvc.perform(get("/media/.upload-test/video.mp4")).andExpect(status().isNotFound());
+        // The same UUID structure in the original store must not be exposed.
+        String originalId = java.util.UUID.randomUUID().toString();
+        Path originalPair = Files.createDirectory(directory.resolve("catalog with spaces").resolve(originalId));
+        Files.write(originalPair.resolve("video.mp4"), new byte[]{5});
+        mvc.perform(get("/media/" + originalId + "/video.mp4")).andExpect(status().isNotFound());
+        Files.write(catalog.resolve("not-an-upload.mp4"), new byte[]{6});
+        mvc.perform(get("/media/not-an-upload.mp4")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -115,7 +155,7 @@ class MvcConfigTest {
 
     @Configuration
     @EnableWebMvc
-    @Import({MvcConfig.class, SecurityConfig.class})
+    @Import({MvcConfig.class, SecurityConfig.class, LocalMediaStorage.class})
     static class TestConfig {
         @Bean
         ClientRegistrationRepository clientRegistrationRepository() {
