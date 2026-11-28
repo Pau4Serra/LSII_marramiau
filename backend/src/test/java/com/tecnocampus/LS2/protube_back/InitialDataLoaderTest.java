@@ -3,11 +3,19 @@ package com.tecnocampus.LS2.protube_back;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tecnocampus.LS2.protube_back.model.VideoStatus;
+import com.tecnocampus.LS2.protube_back.model.Video;
+import com.tecnocampus.LS2.protube_back.model.VideoLike;
+import com.tecnocampus.LS2.protube_back.persistance.VideoLikeRepository;
+import com.tecnocampus.LS2.protube_back.services.VideoService;
+import com.tecnocampus.LS2.protube_back.services.media.MediaStorageContext;
+import com.tecnocampus.LS2.protube_back.services.media.MediaStorageStrategy.UploadResponse;
+import jakarta.persistence.EntityManager;
 import com.tecnocampus.LS2.protube_back.persistance.CommentRepository;
 import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
 import com.tecnocampus.LS2.protube_back.persistance.VideoRepository;
 import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
 import com.tecnocampus.LS2.protube_back.services.media.OciMediaClientService;
+import com.tecnocampus.LS2.protube_back.services.media.MediaReconciler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,12 +47,16 @@ class InitialDataLoaderTest {
     @Autowired CommentRepository comments;
     @Autowired ObjectMapper mapper;
     @Autowired OciMediaClientService oci;
+    @Autowired MediaReconciler reconciler;
+    @Autowired VideoLikeRepository likes;
+    @Autowired EntityManager entityManager;
 
     private Path store() { return root.resolve("files"); }
 
     @BeforeEach
     void clearTestFiles() throws Exception {
         reset(oci);
+        reset(reconciler);
         try (var files = Files.list(store())) {
             for (Path file : files.toList()) Files.delete(file);
         }
@@ -205,8 +217,10 @@ class InitialDataLoaderTest {
         var disabled = mock(LocalMediaStorage.class);
         var videoRepository = mock(VideoRepository.class);
         var userRepository = mock(UserRepository.class);
-        new InitialDataLoader(videoRepository, userRepository, mapper, disabled, oci).run(null);
-        verifyNoInteractions(videoRepository, userRepository, oci);
+        new InitialDataLoader(videoRepository, userRepository, mapper, disabled, oci, reconciler).run(null);
+        verify(videoRepository).findAll();
+        verify(reconciler).reconcile(java.util.List.of(), java.util.Set.of());
+        verifyNoInteractions(userRepository, oci);
     }
 
     @Test
@@ -215,11 +229,13 @@ class InitialDataLoaderTest {
         when(oci.isConfigured()).thenReturn(true);
         var local = new LocalMediaStorage(store().toString(), root.resolve("uploads").toString(),
                 "http://localhost:8080", "oci");
-        var ociLoader = new InitialDataLoader(videos, users, mapper, local, oci);
+        var ociLoader = new InitialDataLoader(videos, users, mapper, local, oci, reconciler);
         ociLoader.run(null);
         var video = videos.findAll().getFirst();
         assertTrue(video.isLocalAvailable());
         assertTrue(video.isOciAvailable());
+        verify(reconciler).reconcile(argThat(records -> records.stream().anyMatch(v -> v.getId().equals(video.getId()))),
+                eq(java.util.Set.of(video.getId())));
         video.setTitle("Edited");
         ociLoader.run(null);
         assertEquals(1, videos.count());
@@ -230,6 +246,69 @@ class InitialDataLoaderTest {
         ociLoader.run(null);
         verify(oci, times(2)).publishCatalog(any(), any(), any());
         assertEquals(VideoStatus.REMOVED, video.getStatus());
+    }
+
+    @Test
+    void startupPersistsMissingUploadAvailabilityAndHidesItWithoutDeletingMetadata() throws Exception {
+        triplet(0);
+        when(oci.isConfigured()).thenReturn(true);
+        loader.run(null);
+        var catalog = videos.findAll().getFirst();
+        var upload = new Video();
+        upload.setTitle("User upload without files");
+        upload.setDuration(10);
+        upload.setChannel(catalog.getChannel());
+        upload.setUploadDate(java.time.Instant.now());
+        upload.setStatus(VideoStatus.ACTIVE);
+        upload.setLocalAvailable(true);
+        upload.setOciAvailable(true);
+        upload.setLikeCount(1);
+        videos.saveAndFlush(upload);
+        var like = new VideoLike();
+        like.setVideo(upload);
+        like.setUser(catalog.getChannel());
+        likes.saveAndFlush(like);
+        UUID id = upload.getId();
+        doThrow(org.springframework.web.client.HttpClientErrorException.create(
+                org.springframework.http.HttpStatus.NOT_FOUND, "fixture", org.springframework.http.HttpHeaders.EMPTY,
+                new byte[0], java.nio.charset.StandardCharsets.UTF_8)).when(oci).verify(id);
+        var local = new LocalMediaStorage(store().toString(), root.resolve("uploads").toString(),
+                "http://localhost:8080", "local");
+        new InitialDataLoader(videos, users, mapper, local, oci, new MediaReconciler(local, oci)).run(null);
+        entityManager.flush();
+        entityManager.clear();
+        var stored = videos.findById(id).orElseThrow();
+        assertFalse(stored.isLocalAvailable());
+        assertFalse(stored.isOciAvailable());
+        assertEquals(VideoStatus.ACTIVE, stored.getStatus());
+        assertEquals("User upload without files", stored.getTitle());
+        assertEquals(1, stored.getLikeCount());
+        assertEquals(2, videos.count());
+        assertEquals(1, likes.count());
+        assertEquals(1, comments.count());
+        when(oci.urls(any())).thenAnswer(call -> new UploadResponse(call.getArgument(0), "video", "thumbnail"));
+        for (String mode : java.util.List.of("local", "oci")) {
+            var service = new VideoService(videos, users, new MediaStorageContext(local, oci, mode));
+            assertTrue(service.getVideos().stream().noneMatch(video -> video.id().equals(id)));
+            assertTrue(service.findVideoById(id).isEmpty());
+            assertTrue(service.findVideosByName("User upload").isEmpty());
+            assertTrue(service.getLikedVideos(stored.getChannel().getGoogleSubject()).isEmpty());
+        }
+        assertTrue(Files.exists(store().resolve("0.mp4")));
+    }
+
+    @Test
+    void transientOciFailureDoesNotErasePreviousAvailability() throws Exception {
+        triplet(0);
+        when(oci.isConfigured()).thenReturn(true);
+        loader.run(null);
+        var video = videos.findAll().getFirst();
+        assertTrue(video.isOciAvailable());
+        doThrow(new org.springframework.web.client.ResourceAccessException("fixture timeout"))
+                .when(oci).publishCatalog(any(), any(), any());
+        loader.run(null);
+        assertTrue(video.isOciAvailable());
+        assertTrue(video.isLocalAvailable());
     }
 
     @Test
@@ -253,6 +332,9 @@ class InitialDataLoaderTest {
 
     @TestConfiguration
     static class Config {
+        @Bean
+        MediaReconciler mediaReconciler() { return mock(MediaReconciler.class); }
+
         @Bean
         OciMediaClientService ociMediaClientService() { return mock(OciMediaClientService.class); }
 

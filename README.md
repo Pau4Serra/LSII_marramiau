@@ -390,6 +390,26 @@ To run the tests
 npm run test
 ```
 
+### Startup availability reconciliation
+
+After the seeder, `MediaReconciler` updates availability for existing database
+records independently in LOCAL and OCI. A confirmed missing/incomplete pair sets
+its storage flag to false. It does not enable unadvertised copies automatically;
+successful seeding/uploads remain responsible for marking them available. Existing
+VideoService filters then hide unavailable videos from lists, searches, details
+and favorites for the selected storage. REMOVED status is never reactivated.
+
+Files without a database row are retained, as are records without files. No files,
+rows, comments or likes are deleted, and lost H2 metadata is not reconstructed.
+Originals, staging folders, unknown names and symlink targets are not scanned.
+This policy does not require separate DEV/PROD storage or an OCI listing endpoint.
+
+OCI uses GET checks for database UUIDs, reusing successful seeder checks. Network,
+authentication and invalid-response errors are UNVERIFIED and preserve the previous
+availability flags; unconfigured/unreadable storage is also left unchanged.
+Checks happen at startup, not on every frontend request. If files disappear while
+Spring is running, availability is refreshed on the next startup.
+
 ### Logical video deletion
 
 Authenticated owners can call `PATCH /api/videos/{uuid}`. It returns 200 and marks

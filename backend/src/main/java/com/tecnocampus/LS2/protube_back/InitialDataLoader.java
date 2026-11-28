@@ -8,6 +8,7 @@ import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
 import com.tecnocampus.LS2.protube_back.persistance.VideoRepository;
 import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
 import com.tecnocampus.LS2.protube_back.services.media.OciMediaClientService;
+import com.tecnocampus.LS2.protube_back.services.media.MediaReconciler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -25,6 +26,8 @@ import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 
 @Component
 public class InitialDataLoader implements ApplicationRunner {
@@ -34,15 +37,17 @@ public class InitialDataLoader implements ApplicationRunner {
     private final ObjectMapper mapper;
     private final LocalMediaStorage local;
     private final OciMediaClientService oci;
+    private final MediaReconciler reconciler;
 
     public InitialDataLoader(VideoRepository videos, UserRepository users, ObjectMapper mapper,
                              LocalMediaStorage local,
-                             OciMediaClientService oci) {
+                             OciMediaClientService oci, MediaReconciler reconciler) {
         this.videos = videos;
         this.users = users;
         this.mapper = mapper;
         this.local = local;
         this.oci = oci;
+        this.reconciler = reconciler;
     }
 
     // Spring invokes this method once at startup, after the schema is ready.
@@ -52,10 +57,12 @@ public class InitialDataLoader implements ApplicationRunner {
     public void run(ApplicationArguments args) throws IOException {
         if (!local.hasCatalog()) {
             LOG.info("Initial catalog not imported: original/upload directories are not configured");
+            reconciler.reconcile(videos.findAll(), Set.of());
             return;
         }
         if (!oci.isConfigured()) LOG.warn("OCI catalog publication skipped: service key is not configured");
         int inserted = 0, existing = 0, skipped = 0;
+        Set<UUID> verifiedOci = new HashSet<>();
         try (var files = Files.list(local.storeDirectory())) {
             for (Path json : files.filter(path -> path.toString().endsWith(".json")).sorted().toList()) {
                 Video candidate;
@@ -88,8 +95,10 @@ public class InitialDataLoader implements ApplicationRunner {
                     try {
                         oci.publishCatalog(video.getId(), mp4, webp);
                         video.setOciAvailable(true);
+                        verifiedOci.add(video.getId());
                     } catch (RuntimeException error) {
-                        video.setOciAvailable(false);
+                        // Preserve previous knowledge on network/auth errors. The
+                        // reconciler clears the flag only after a confirmed 404/409.
                         LOG.warn("OCI publication failed for {} ({}); continuing catalog import",
                                 video.getId(), error.getClass().getSimpleName());
                     }
@@ -107,6 +116,7 @@ public class InitialDataLoader implements ApplicationRunner {
             }
         }
         LOG.info("Initial catalog: {} inserted, {} existing, {} skipped", inserted, existing, skipped);
+        reconciler.reconcile(videos.findAll(), verifiedOci);
     }
 
     private Video readVideo(Path json) throws IOException {

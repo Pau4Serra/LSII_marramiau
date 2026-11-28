@@ -61,7 +61,7 @@ public class OciMediaClientService implements MediaStorageStrategy {
 
     public void publishCatalog(UUID id, Path file, Path thumbnail) {
         try {
-            check(id);
+            verify(id);
             return;
         } catch (HttpClientErrorException.NotFound missing) {
             // Only a confirmed 404 allows publication. Never overwrite a 409 pair.
@@ -70,11 +70,11 @@ public class OciMediaClientService implements MediaStorageStrategy {
             uploadResources(id, new FileSystemResource(file), new FileSystemResource(thumbnail));
         } catch (HttpClientErrorException.Conflict concurrentPublication) {
             // Another backend may have completed the same publication meanwhile.
-            check(id);
+            verify(id);
         }
     }
 
-    private void check(UUID id) {
+    public void verify(UUID id) {
         requireKey();
         validate(id, client.get().uri("/api/videos/{id}", id)
                 .header("X-API-Key", apiKey).retrieve().body(UploadResponse.class));
