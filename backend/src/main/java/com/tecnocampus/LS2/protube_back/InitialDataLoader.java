@@ -7,9 +7,9 @@ import com.tecnocampus.LS2.protube_back.model.*;
 import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
 import com.tecnocampus.LS2.protube_back.persistance.VideoRepository;
 import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
+import com.tecnocampus.LS2.protube_back.services.media.OciMediaClientService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
@@ -33,16 +33,16 @@ public class InitialDataLoader implements ApplicationRunner {
     private final UserRepository users;
     private final ObjectMapper mapper;
     private final LocalMediaStorage local;
-    private final String baseUrl;
+    private final OciMediaClientService oci;
 
     public InitialDataLoader(VideoRepository videos, UserRepository users, ObjectMapper mapper,
                              LocalMediaStorage local,
-                             @Value("${pro_tube.media.local-base-url}") String baseUrl) {
+                             OciMediaClientService oci) {
         this.videos = videos;
         this.users = users;
         this.mapper = mapper;
         this.local = local;
-        this.baseUrl = baseUrl;
+        this.oci = oci;
     }
 
     // Spring invokes this method once at startup, after the schema is ready.
@@ -50,10 +50,11 @@ public class InitialDataLoader implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) throws IOException {
-        if (!local.isEnabled()) {
-            LOG.info("Initial catalog not imported: OCI seeding is a separate pending step");
+        if (!local.hasCatalog()) {
+            LOG.info("Initial catalog not imported: original/upload directories are not configured");
             return;
         }
+        if (!oci.isConfigured()) LOG.warn("OCI catalog publication skipped: service key is not configured");
         int inserted = 0, existing = 0, skipped = 0;
         try (var files = Files.list(local.storeDirectory())) {
             for (Path json : files.filter(path -> path.toString().endsWith(".json")).sorted().toList()) {
@@ -67,13 +68,33 @@ public class InitialDataLoader implements ApplicationRunner {
                 }
 
                 Video stored = videos.findById(candidate.getId()).orElse(null);
-                if (stored != null) {
-                    // Refresh paths if numbered files were renamed, but never replace
-                    // edited metadata, counters or comments, nor reactivate removed videos.
-                    if (stored.getStatus() == VideoStatus.ACTIVE) {
-                        stored.setVideoUrl(candidate.getVideoUrl());
-                        stored.setThumbnail(candidate.getThumbnail());
+                // Do not publish or reactivate removed catalog entries.
+                if (stored != null && stored.getStatus() != VideoStatus.ACTIVE) {
+                    existing++;
+                    continue;
+                }
+                Video video = stored != null ? stored : candidate;
+                String stem = json.getFileName().toString().replaceFirst("\\.json$", "");
+                Path mp4 = json.resolveSibling(stem + ".mp4");
+                Path webp = json.resolveSibling(stem + ".webp");
+                try {
+                    local.publishCatalog(video.getId(), mp4, webp);
+                    video.setLocalAvailable(true);
+                } catch (IOException | RuntimeException error) {
+                    video.setLocalAvailable(false);
+                    LOG.warn("LOCAL publication failed for {} ({})", video.getId(), error.getClass().getSimpleName());
+                }
+                if (oci.isConfigured()) {
+                    try {
+                        oci.publishCatalog(video.getId(), mp4, webp);
+                        video.setOciAvailable(true);
+                    } catch (RuntimeException error) {
+                        video.setOciAvailable(false);
+                        LOG.warn("OCI publication failed for {} ({}); continuing catalog import",
+                                video.getId(), error.getClass().getSimpleName());
                     }
+                }
+                if (stored != null) {
                     existing++;
                     continue;
                 }
@@ -140,8 +161,6 @@ public class InitialDataLoader implements ApplicationRunner {
             video.getComments().add(comment);
         }
         video.setId(mediaId(mp4, webp));
-        video.setVideoUrl(baseUrl + "/media/" + stem + ".mp4");
-        video.setThumbnail(baseUrl + "/media/" + stem + ".webp");
         return video;
     }
 

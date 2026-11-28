@@ -6,7 +6,7 @@
 
 Set `ENV_PROTUBE_MEDIA_MODE=local` and `ENV_PROTUBE_STORE_DIR` to the original
 videoGrabber folder. Existing MP4/WEBP files do not need renaming or moving.
-Set `ENV_PROTUBE_UPLOAD_DIR` to a separate folder for new uploads, stored as
+Set `ENV_PROTUBE_UPLOAD_DIR` to a separate folder for normalized catalog copies and new uploads, stored as
 `{uuid}/video.mp4` and `{uuid}/thumbnail.webp`. The two directories must not be
 equal or nested in either direction, including symlink aliases. LOCAL startup
 fails if they overlap. Originals are never moved, renamed or written by uploads.
@@ -20,18 +20,20 @@ OCI uses `ENV_PROTUBE_MEDIA_MODE=oci`, the remote origin and a backend-only serv
 key. Google login still authenticates users in Spring; it is not sent to OCI.
 Uploads require multipart `metadata` (JSON), `file` (MP4) and `thumbnail` (WEBP).
 
-### Initial catalog (LOCAL)
+### Initial catalog (LOCAL and OCI)
 
-`InitialDataLoader` runs at Spring startup in LOCAL mode, with either H2 or
+`InitialDataLoader` runs at Spring startup in either storage mode, with H2 or
 PostgreSQL. It reads only numbered JSON/MP4/WEBP triplets directly in STORE_DIR,
 imports videos, channels, categories and root comments, and logs/skips incomplete
-or invalid triplets. It never modifies the source files or reads UPLOAD_DIR.
+or invalid triplets. It copies each pair to `UPLOAD_DIR/{uuid}/video.mp4` and
+`thumbnail.webp`, without changing the originals. Existing identical pairs are
+reused; incomplete, different or symlinked UUID pairs are not overwritten.
 
 The video UUID comes from the bytes of the MP4 and WEBP, not their names or dates:
 the same pair has the same UUID after an H2 restart. Existing videos are not
 duplicated; edited metadata, counters, comments and REMOVED status are preserved.
-Only the media URLs of existing ACTIVE videos are refreshed to reflect the current
-numbered filenames. Changing either file creates a new identity; old database
+Existing ACTIVE videos only have their availability refreshed. Changing either
+file creates a new identity; old database
 records are not deleted automatically. Regenerating a different source dataset
 therefore requires a separate review of its old catalog records.
 
@@ -46,9 +48,25 @@ comments retain display names and counters, without creating Google users or
 individual likes. Tags/follower counts are not imported. SQL migrations still
 manage the schema; no fixed SQL dataset or external preparation script is needed.
 
-OCI catalog import/publication is the next block and is not implemented yet.
-OCI startup currently skips the seeder; regular authenticated uploads still work
-when the backend's service key is configured. No remote files are changed by this seeder.
+When the OCI service key is configured, startup also checks `/api/videos/{uuid}`
+and uploads missing MP4+WEBP pairs with that same UUID, regardless of LOCAL/OCI
+mode. Only a 404 triggers publication; incomplete remote pairs (409) are never
+overwritten. Publication failures are logged and import continues independently
+for each storage. Without a key, only local catalog copies are prepared. OCI can
+also run without catalog roots (both variables blank), for remote-only uploads.
+
+The `video` table stores `local_available` and `oci_available`, not media URLs.
+Spring returns only ACTIVE videos available in the selected storage, including
+search, detail and favorites. DTO fields remain `videoUrl` and `thumbnail`, built
+as `{configured-origin}/media/{uuid}/video.mp4` and `thumbnail.webp`. User uploads
+mark only their selected storage; startup does not replicate user uploads.
+
+PostgreSQL migration `V6__media_availability.sql` preserves known completed UUID
+uploads and drops `video_url`/`thumbnail`. Numbered catalog rows become locally
+available after the seeder copies their files. Unknown legacy URL pairs stop the
+migration instead of being silently discarded. Back up an existing database first.
+This V6 must not be applied over the discarded Java V6 `media references`; that
+experimental database needs a reviewed restore or a separate migration strategy.
 
 The project consists of building a web application where the user can watch and comment on videos uploaded by
 themselves and other registered users.
@@ -376,13 +394,10 @@ npm run test
 
 ### Development video metadata
 
-With the Spring `dev` profile, the backend imports the videoGrabber JSON files into its in-memory H2 database
-at each startup. Set `ENV_PROTUBE_STORE_DIR` to the directory containing the JSON files and start the backend
-normally with `--spring.profiles.active=dev`. If the directory is not configured, the import is skipped.
-`ENV_PROTUBE_MEDIA_BASE_URL` supplies the URL prefix for `{id}.mp4` and `{id}.webp`; media files are not uploaded.
-Channels are created as development catalog users. Only fields supported by the current models are imported
-(videos, channels, and categories; tag names and comment contents are not yet supported). The loader is disabled
-in production.
+See [Initial catalog (LOCAL and OCI)](#initial-catalog-local-and-oci). Configure
+separate original/upload roots. DEV/H2 and PROD/PostgreSQL use the same catalog
+identity and publication behavior; storage mode only selects which available
+videos and media origin are returned to the frontend.
 
 ### Video grabber
 

@@ -47,8 +47,7 @@ class VideoLikeIntegrationTest {
         var video = new Video();
         video.setTitle("Video");
         video.setDuration(60);
-        video.setThumbnail("cover");
-        video.setVideoUrl("/media/video.mp4");
+        video.setOciAvailable(true);
         video.setChannel(owner);
         video.setUploadDate(Instant.now());
         video.setStatus(VideoStatus.ACTIVE);

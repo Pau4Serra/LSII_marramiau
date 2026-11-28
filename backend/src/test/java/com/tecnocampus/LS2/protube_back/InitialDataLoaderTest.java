@@ -7,6 +7,7 @@ import com.tecnocampus.LS2.protube_back.persistance.CommentRepository;
 import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
 import com.tecnocampus.LS2.protube_back.persistance.VideoRepository;
 import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
+import com.tecnocampus.LS2.protube_back.services.media.OciMediaClientService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -37,13 +38,20 @@ class InitialDataLoaderTest {
     @Autowired UserRepository users;
     @Autowired CommentRepository comments;
     @Autowired ObjectMapper mapper;
+    @Autowired OciMediaClientService oci;
 
     private Path store() { return root.resolve("files"); }
 
     @BeforeEach
     void clearTestFiles() throws Exception {
+        reset(oci);
         try (var files = Files.list(store())) {
             for (Path file : files.toList()) Files.delete(file);
+        }
+        try (var files = Files.walk(root.resolve("uploads"))) {
+            for (Path file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                if (!file.equals(root.resolve("uploads"))) Files.delete(file);
+            }
         }
     }
 
@@ -71,8 +79,11 @@ class InitialDataLoaderTest {
         UUID id = InitialDataLoader.mediaId(store().resolve("0.mp4"), store().resolve("0.webp"));
         var video = videos.findById(id).orElseThrow();
         assertEquals("L'estiu 🎬", video.getTitle());
-        assertEquals("http://localhost:8080/media/0.mp4", video.getVideoUrl());
-        assertEquals("http://localhost:8080/media/0.webp", video.getThumbnail());
+        assertTrue(video.isLocalAvailable());
+        assertFalse(video.isOciAvailable());
+        assertArrayEquals(Files.readAllBytes(store().resolve("0.mp4")),
+                Files.readAllBytes(root.resolve("uploads/" + id + "/video.mp4")));
+        assertTrue(Files.exists(store().resolve("0.webp")));
         assertEquals(3_000_000_000L, video.getViewCount());
         assertEquals(25, video.getDuration());
         assertEquals("Canal", video.getChannel().getName());
@@ -121,7 +132,7 @@ class InitialDataLoaderTest {
     }
 
     @Test
-    void samePairKeepsIdentityAfterRenameAndDateChangeAndRefreshesOnlyUrls() throws Exception {
+    void samePairKeepsIdentityAndItsUuidFolderAfterOriginalRename() throws Exception {
         triplet(0);
         loader.run(null);
         UUID id = videos.findAll().getFirst().getId();
@@ -132,7 +143,9 @@ class InitialDataLoaderTest {
         assertEquals(id, InitialDataLoader.mediaId(store().resolve("8.mp4"), store().resolve("8.webp")));
         loader.run(null);
         assertEquals(1, videos.count());
-        assertEquals("http://localhost:8080/media/8.mp4", videos.findById(id).orElseThrow().getVideoUrl());
+        assertTrue(videos.findById(id).orElseThrow().isLocalAvailable());
+        assertArrayEquals(Files.readAllBytes(store().resolve("8.mp4")),
+                Files.readAllBytes(root.resolve("uploads/" + id + "/video.mp4")));
     }
 
     @Test
@@ -188,16 +201,61 @@ class InitialDataLoaderTest {
     }
 
     @Test
-    void ociModeDoesNotImportOrUploadInThisBlock() throws Exception {
+    void skipsCatalogWhenDirectoriesAreNotConfigured() throws Exception {
         var disabled = mock(LocalMediaStorage.class);
         var videoRepository = mock(VideoRepository.class);
         var userRepository = mock(UserRepository.class);
-        new InitialDataLoader(videoRepository, userRepository, mapper, disabled, "http://localhost:8080").run(null);
-        verifyNoInteractions(videoRepository, userRepository);
+        new InitialDataLoader(videoRepository, userRepository, mapper, disabled, oci).run(null);
+        verifyNoInteractions(videoRepository, userRepository, oci);
+    }
+
+    @Test
+    void seedsBothLocationsInOciModeWithTheSameUuidAndKeepsEdits() throws Exception {
+        triplet(0);
+        when(oci.isConfigured()).thenReturn(true);
+        var local = new LocalMediaStorage(store().toString(), root.resolve("uploads").toString(),
+                "http://localhost:8080", "oci");
+        var ociLoader = new InitialDataLoader(videos, users, mapper, local, oci);
+        ociLoader.run(null);
+        var video = videos.findAll().getFirst();
+        assertTrue(video.isLocalAvailable());
+        assertTrue(video.isOciAvailable());
+        video.setTitle("Edited");
+        ociLoader.run(null);
+        assertEquals(1, videos.count());
+        assertEquals("Edited", video.getTitle());
+        verify(oci, times(2)).publishCatalog(video.getId(), store().resolve("0.mp4"), store().resolve("0.webp"));
+        assertTrue(Files.exists(root.resolve("uploads/" + video.getId() + "/video.mp4")));
+        video.setStatus(VideoStatus.REMOVED);
+        ociLoader.run(null);
+        verify(oci, times(2)).publishCatalog(any(), any(), any());
+        assertEquals(VideoStatus.REMOVED, video.getStatus());
+    }
+
+    @Test
+    void failedPublicationDoesNotAdvertiseAvailabilityAndContinuesWithOtherVideos() throws Exception {
+        triplet(0);
+        triplet(1);
+        when(oci.isConfigured()).thenReturn(true);
+        UUID failed = InitialDataLoader.mediaId(store().resolve("0.mp4"), store().resolve("0.webp"));
+        doThrow(new IllegalStateException("OCI unavailable")).when(oci)
+                .publishCatalog(eq(failed), any(), any());
+        loader.run(null);
+        assertEquals(2, videos.count());
+        assertTrue(videos.findById(failed).orElseThrow().isLocalAvailable());
+        assertFalse(videos.findById(failed).orElseThrow().isOciAvailable());
+        assertEquals(1, videos.findAll().stream().filter(v -> v.isOciAvailable()).count());
+        Files.write(root.resolve("uploads/" + failed + "/video.mp4"), new byte[]{99});
+        loader.run(null);
+        assertFalse(videos.findById(failed).orElseThrow().isLocalAvailable());
+        assertArrayEquals(new byte[]{1, 0}, Files.readAllBytes(store().resolve("0.mp4")));
     }
 
     @TestConfiguration
     static class Config {
+        @Bean
+        OciMediaClientService ociMediaClientService() { return mock(OciMediaClientService.class); }
+
         @Bean
         LocalMediaStorage localMediaStorage() throws IOException {
             Path store = Files.createDirectories(root.resolve("files"));

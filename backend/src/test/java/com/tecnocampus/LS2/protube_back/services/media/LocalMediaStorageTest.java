@@ -23,6 +23,29 @@ class LocalMediaStorageTest {
     }
 
     @Test
+    void catalogCopiesAreAtomicIdempotentAndAlsoPreparedInOciMode() throws Exception {
+        Path store = Files.createDirectory(root.resolve("files"));
+        Path uploads = root.resolve("uploads");
+        Path mp4 = Files.write(store.resolve("0.mp4"), new byte[]{1});
+        Path webp = Files.write(store.resolve("0.webp"), new byte[]{2});
+        var storage = new LocalMediaStorage(store.toString(), uploads.toString(), "http://localhost:8080/", "oci");
+        UUID id = UUID.randomUUID();
+        assertFalse(storage.isEnabled());
+        assertTrue(storage.hasCatalog());
+        storage.publishCatalog(id, mp4, webp);
+        var modified = Files.getLastModifiedTime(uploads.resolve(id + "/video.mp4"));
+        storage.publishCatalog(id, mp4, webp);
+        assertEquals(modified, Files.getLastModifiedTime(uploads.resolve(id + "/video.mp4")));
+        assertArrayEquals(new byte[]{1}, Files.readAllBytes(mp4));
+        assertEquals("http://localhost:8080/media/" + id + "/video.mp4", storage.urls(id).videoUrl());
+        Files.write(uploads.resolve(id + "/video.mp4"), new byte[]{9});
+        assertThrows(IOException.class, () -> storage.publishCatalog(id, mp4, webp));
+        assertArrayEquals(new byte[]{9}, Files.readAllBytes(uploads.resolve(id + "/video.mp4")));
+        Files.delete(uploads.resolve(id + "/thumbnail.webp"));
+        assertThrows(IOException.class, () -> storage.publishCatalog(id, mp4, webp));
+    }
+
+    @Test
     void publishesOnlyToUploadsAndKeepsOriginalDirectoryUntouched() throws Exception {
         Path store = Files.createDirectory(root.resolve("files"));
         Path uploads = root.resolve("uploads");

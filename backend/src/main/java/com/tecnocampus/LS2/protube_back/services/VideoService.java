@@ -68,12 +68,13 @@ public class VideoService {
         if (!"video/mp4".equals(file.getContentType()) || !"image/webp".equals(thumbnail.getContentType())) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Expected MP4 and WEBP files");
         }
-        MediaStorageStrategy.UploadResponse uploaded = media.upload(video.getId(), file, thumbnail);
+        media.upload(video.getId(), file, thumbnail);
+        video.setLocalAvailable(media.isLocal());
+        video.setOciAvailable(!media.isLocal());
 
         video.setTitle(request.title());
         video.setDescription(request.meta().description());
         video.setDuration(request.duration());
-        video.setThumbnail(uploaded.thumbnailUrl());
 
         video.setCategories(
                 Category.fromMetadataList(
@@ -82,7 +83,6 @@ public class VideoService {
         );
 
         video.setChannel(user);
-        video.setVideoUrl(uploaded.videoUrl());
         video.setStatus(VideoStatus.ACTIVE);
         video.setUploadDate(Instant.now());
         video.setViewCount(0L);
@@ -102,6 +102,7 @@ public class VideoService {
         return videoRepository
                 .findByStatus(VideoStatus.ACTIVE)
                 .stream()
+                .filter(this::isAvailable)
                 .map(this::mapToResponse)
                 .toList();
     }
@@ -115,6 +116,7 @@ public class VideoService {
         return videoRepository
                 .findByIdAndStatus(
                         videoId, VideoStatus.ACTIVE)
+                .filter(this::isAvailable)
                 .map(this::mapToResponse);
     }
 
@@ -134,6 +136,7 @@ public class VideoService {
                         VideoStatus.ACTIVE
                 )
                 .stream()
+                .filter(this::isAvailable)
                 .map(this::mapToResponse)
                 .toList();
     }
@@ -144,23 +147,29 @@ public class VideoService {
     public List<PublicVideoResponseDTO> getLikedVideos(String googleSubject) {
         return videoRepository.findLikedVideosByGoogleSubject(googleSubject, VideoStatus.ACTIVE)
                 .stream()
+                .filter(this::isAvailable)
                 .map(this::mapToResponse)
                 .toList();
     }
 
+    private boolean isAvailable(Video video) {
+        return media.isLocal() ? video.isLocalAvailable() : video.isOciAvailable();
+    }
+
     private PublicVideoResponseDTO mapToResponse(Video video) {
+        MediaStorageStrategy.UploadResponse urls = media.urls(video.getId());
         return new PublicVideoResponseDTO(
                 video.getId(),
                 video.getTitle(),
                 video.getDuration(),
                 video.getDescription(),
-                video.getThumbnail(),
+                urls.thumbnailUrl(),
                 video.getChannel().getName(),
                 video.getViewCount(),
                 video.getLikeCount(),
                 video.getCategories(),
                 video.getUploadDate(),
-                video.getVideoUrl()
+                urls.videoUrl()
         );
     }
 }

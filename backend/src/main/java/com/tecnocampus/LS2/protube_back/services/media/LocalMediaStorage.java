@@ -18,19 +18,21 @@ public class LocalMediaStorage implements MediaStorageStrategy {
     private final Path storeDirectory;
     private final Path uploadDirectory;
     private final String baseUrl;
+    private final boolean enabled;
 
     public LocalMediaStorage(@Value("${pro_tube.store.dir:}") String store,
                              @Value("${pro_tube.store.upload-dir:}") String uploads,
                              @Value("${pro_tube.media.local-base-url}") String baseUrl,
                              @Value("${pro_tube.media.mode:local}") String mode) {
         this.baseUrl = baseUrl;
-        if (!mode.strip().equalsIgnoreCase("local")) {
+        enabled = mode.strip().equalsIgnoreCase("local");
+        if (!enabled && store.isBlank() && uploads.isBlank()) {
             storeDirectory = null;
             uploadDirectory = null;
             return;
         }
         if (store.isBlank() || uploads.isBlank()) {
-            throw new IllegalArgumentException("LOCAL requires ENV_PROTUBE_STORE_DIR and ENV_PROTUBE_UPLOAD_DIR");
+            throw new IllegalArgumentException("Catalog requires ENV_PROTUBE_STORE_DIR and ENV_PROTUBE_UPLOAD_DIR");
         }
         try {
             storeDirectory = realPath(store);
@@ -80,7 +82,8 @@ public class LocalMediaStorage implements MediaStorageStrategy {
         return false;
     }
 
-    public boolean isEnabled() { return uploadDirectory != null; }
+    public boolean isEnabled() { return enabled && hasCatalog(); }
+    public boolean hasCatalog() { return storeDirectory != null; }
     public Path storeDirectory() { return storeDirectory; }
     public Path uploadDirectory() { return uploadDirectory; }
 
@@ -89,9 +92,42 @@ public class LocalMediaStorage implements MediaStorageStrategy {
         if (!isEnabled()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "LOCAL storage is not enabled");
         }
+        return store(id, staging -> {
+            file.transferTo(staging.resolve("video.mp4"));
+            thumbnail.transferTo(staging.resolve("thumbnail.webp"));
+        });
+    }
+
+    // Idempotent catalog copy. Originals are never renamed, moved or overwritten.
+    public synchronized void publishCatalog(UUID id, Path file, Path thumbnail) throws IOException {
+        if (!hasCatalog()) throw new IllegalStateException("Catalog directories are not configured");
+        Path destination = uploadDirectory.resolve(id.toString());
+        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            if (!Files.isDirectory(destination, LinkOption.NOFOLLOW_LINKS)
+                    || !sameFile(file, destination.resolve("video.mp4"))
+                    || !sameFile(thumbnail, destination.resolve("thumbnail.webp"))) {
+                throw new IOException("Existing UUID folder contains an incomplete, unsafe or different pair: " + id);
+            }
+            return;
+        }
+        store(id, staging -> {
+            Files.copy(file, staging.resolve("video.mp4"));
+            Files.copy(thumbnail, staging.resolve("thumbnail.webp"));
+        });
+    }
+
+    private boolean sameFile(Path source, Path target) throws IOException {
+        return Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && Files.size(target) > 0
+                && Files.mismatch(source, target) == -1;
+    }
+
+    @FunctionalInterface
+    private interface PairWriter { void write(Path directory) throws IOException; }
+
+    private UploadResponse store(UUID id, PairWriter writer) {
         Path root = uploadDirectory;
         Path destination = root.resolve(id.toString());
-        if (Files.exists(destination)) {
+        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Video already exists");
         }
         try {
@@ -99,8 +135,7 @@ public class LocalMediaStorage implements MediaStorageStrategy {
             // Publish the folder only after both files have been copied.
             Path staging = Files.createTempDirectory(root, ".upload-");
             try {
-                file.transferTo(staging.resolve("video.mp4"));
-                thumbnail.transferTo(staging.resolve("thumbnail.webp"));
+                writer.write(staging);
                 Files.move(staging, destination, StandardCopyOption.ATOMIC_MOVE);
             } finally {
                 Files.deleteIfExists(staging.resolve("video.mp4"));
@@ -110,7 +145,12 @@ public class LocalMediaStorage implements MediaStorageStrategy {
         } catch (IOException error) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Cannot store local media", error);
         }
-        String url = baseUrl + "/media/" + id;
+        return urls(id);
+    }
+
+    @Override
+    public UploadResponse urls(UUID id) {
+        String url = baseUrl.replaceAll("/+$", "") + "/media/" + id;
         return new UploadResponse(id, url + "/video.mp4", url + "/thumbnail.webp");
     }
 }

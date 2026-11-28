@@ -10,6 +10,8 @@ import com.tecnocampus.LS2.protube_back.persistance.VideoRepository;
 import com.tecnocampus.LS2.protube_back.services.media.MediaStorageContext;
 import com.tecnocampus.LS2.protube_back.services.media.MediaStorageStrategy.UploadResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -42,6 +44,9 @@ class VideoServiceTest {
         var channel = new User();
         channel.setName("Channel");
         video.setChannel(channel);
+        video.setOciAvailable(true);
+        when(media.urls(video.getId())).thenReturn(new UploadResponse(video.getId(),
+                "https://example.com/media/" + video.getId() + "/video.mp4", "thumbnail"));
 
         when(videos.findByStatus(VideoStatus.ACTIVE)).thenReturn(List.of(video));
         when(videos.findByTitleContainingIgnoreCaseAndStatus("First", VideoStatus.ACTIVE)).thenReturn(List.of(video));
@@ -56,8 +61,10 @@ class VideoServiceTest {
         assertTrue(service.findVideoById(UUID.randomUUID()).isEmpty());
     }
 
-    @Test
-    void uploadsAndPersistsVideoForKnownUser() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void uploadsAndPersistsVideoForKnownUser(boolean localMode) {
+        when(media.isLocal()).thenReturn(localMode);
         var principal = mock(OidcUser.class);
         when(principal.getSubject()).thenReturn("subject");
         var channel = new User();
@@ -67,10 +74,14 @@ class VideoServiceTest {
         when(users.findUserByGoogleSubject("subject")).thenReturn(channel);
         when(media.upload(any(UUID.class), same(file), same(thumbnail))).thenAnswer(call ->
                 new UploadResponse(call.getArgument(0), "https://example.com/video.mp4", "https://example.com/thumbnail.webp"));
+        when(media.urls(any(UUID.class))).thenAnswer(call ->
+                new UploadResponse(call.getArgument(0), "https://example.com/video.mp4", "https://example.com/thumbnail.webp"));
         when(videos.save(any(Video.class))).thenAnswer(call -> {
             Video video = call.getArgument(0);
             assertSame(channel, video.getChannel());
             assertEquals(VideoStatus.ACTIVE, video.getStatus());
+            assertEquals(!localMode, video.isOciAvailable());
+            assertEquals(localMode, video.isLocalAvailable());
             return video;
         });
 
@@ -79,6 +90,43 @@ class VideoServiceTest {
         assertEquals("https://example.com/video.mp4", response.videoUrl());
         verify(media).upload(eq(response.id()), same(file), same(thumbnail));
         assertEquals("Channel", response.channelName());
+    }
+
+    @Test
+    void filtersEveryReadByTheSelectedStorageWithoutModifyingRecords() {
+        var local = new Video();
+        local.setLocalAvailable(true);
+        local.setTitle("Local");
+        local.setDuration(1);
+        var oci = new Video();
+        oci.setOciAvailable(true);
+        oci.setTitle("OCI");
+        oci.setDuration(1);
+        var both = new Video();
+        both.setLocalAvailable(true);
+        both.setOciAvailable(true);
+        both.setTitle("Both");
+        both.setDuration(1);
+        var channel = new User();
+        for (var video : List.of(local, oci, both)) video.setChannel(channel);
+        when(videos.findByStatus(VideoStatus.ACTIVE)).thenReturn(List.of(local, oci, both));
+        when(videos.findByTitleContainingIgnoreCaseAndStatus("query", VideoStatus.ACTIVE)).thenReturn(List.of(local, oci, both));
+        when(videos.findLikedVideosByGoogleSubject("user", VideoStatus.ACTIVE)).thenReturn(List.of(local, oci, both));
+        when(videos.findByIdAndStatus(local.getId(), VideoStatus.ACTIVE)).thenReturn(Optional.of(local));
+        when(videos.findByIdAndStatus(oci.getId(), VideoStatus.ACTIVE)).thenReturn(Optional.of(oci));
+        when(media.urls(any(UUID.class))).thenAnswer(call -> new UploadResponse(call.getArgument(0), "video", "thumbnail"));
+        for (boolean localMode : List.of(true, false)) {
+            when(media.isLocal()).thenReturn(localMode);
+            var expected = List.of(localMode ? local.getId() : oci.getId(), both.getId());
+            assertEquals(expected, service.getVideos().stream().map(v -> v.id()).toList());
+            assertEquals(expected, service.findVideosByName("query").stream().map(v -> v.id()).toList());
+            assertEquals(expected, service.getLikedVideos("user").stream().map(v -> v.id()).toList());
+            assertEquals(localMode, service.findVideoById(local.getId()).isPresent());
+            assertEquals(!localMode, service.findVideoById(oci.getId()).isPresent());
+        }
+        verify(videos, never()).save(any());
+        assertFalse(local.isOciAvailable());
+        assertFalse(oci.isLocalAvailable());
     }
 
     @Test

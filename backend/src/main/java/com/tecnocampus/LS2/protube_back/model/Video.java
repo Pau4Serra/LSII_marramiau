@@ -28,10 +28,10 @@ public class Video {
     private Integer duration;
 
     @Column(nullable = false)
-    private String thumbnail;
+    private boolean localAvailable;
 
-    @Column(nullable = true)
-    private String videoUrl;
+    @Column(nullable = false)
+    private boolean ociAvailable;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

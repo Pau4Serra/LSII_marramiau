@@ -18,7 +18,10 @@ class MediaStorageContextTest {
             UUID id = UUID.randomUUID();
             var expected = new MediaStorageStrategy.UploadResponse(id, "video", "thumbnail");
             when(selected.upload(id, file, file)).thenReturn(expected);
+            when(selected.urls(id)).thenReturn(expected);
             assertSame(expected, context.upload(id, file, file));
+            assertSame(expected, context.urls(id));
+            assertEquals(mode.equals("local"), context.isLocal());
             verifyNoInteractions(mode.equals("local") ? oci : local);
         }
     }

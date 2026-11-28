@@ -12,20 +12,41 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
+import java.nio.file.Path;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import java.time.Duration;
 
 @Component
 public class OciMediaClientService implements MediaStorageStrategy {
 
     private final RestClient client;
     private final String apiKey;
+    private final String baseUrl;
 
+    @Autowired
     public OciMediaClientService(
             RestClient.Builder builder,
             @Value("${pro_tube.media.base-url}") String baseUrl,
             @Value("${pro_tube.media.api-key:}") String apiKey) {
 
-        this.client = builder.baseUrl(baseUrl).build();
+        this(timedClient(builder), baseUrl, apiKey);
+    }
+
+    OciMediaClientService(RestClient client, String baseUrl, String apiKey) {
+        this.client = client.mutate().baseUrl(baseUrl).build();
         this.apiKey = apiKey;
+        this.baseUrl = baseUrl.replaceAll("/+$", "");
+    }
+
+    private static RestClient timedClient(RestClient.Builder builder) {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(5));
+        factory.setReadTimeout(Duration.ofMinutes(2));
+        return builder.requestFactory(factory).build();
     }
 
     @Override
@@ -33,9 +54,40 @@ public class OciMediaClientService implements MediaStorageStrategy {
             UUID id,
             MultipartFile file,
             MultipartFile thumbnail) {
+        return uploadResources(id, file.getResource(), thumbnail.getResource());
+    }
+
+    public boolean isConfigured() { return apiKey.length() >= 32; }
+
+    public void publishCatalog(UUID id, Path file, Path thumbnail) {
+        try {
+            check(id);
+            return;
+        } catch (HttpClientErrorException.NotFound missing) {
+            // Only a confirmed 404 allows publication. Never overwrite a 409 pair.
+        }
+        try {
+            uploadResources(id, new FileSystemResource(file), new FileSystemResource(thumbnail));
+        } catch (HttpClientErrorException.Conflict concurrentPublication) {
+            // Another backend may have completed the same publication meanwhile.
+            check(id);
+        }
+    }
+
+    private void check(UUID id) {
+        requireKey();
+        validate(id, client.get().uri("/api/videos/{id}", id)
+                .header("X-API-Key", apiKey).retrieve().body(UploadResponse.class));
+    }
+
+    private void requireKey() {
         if (apiKey.length() < 32) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Configure ENV_PROTUBE_MEDIA_API_KEY");
         }
+    }
+
+    private UploadResponse uploadResources(UUID id, Resource file, Resource thumbnail) {
+        requireKey();
 
         HttpHeaders fileHeaders = new HttpHeaders();
         fileHeaders.setContentType(MediaType.valueOf("video/mp4"));
@@ -44,10 +96,10 @@ public class OciMediaClientService implements MediaStorageStrategy {
                 new LinkedMultiValueMap<>();
 
         body.add("file", new HttpEntity<>(
-                file.getResource(), fileHeaders));
+                file, fileHeaders));
         HttpHeaders thumbnailHeaders = new HttpHeaders();
         thumbnailHeaders.setContentType(MediaType.parseMediaType("image/webp"));
-        body.add("thumbnail", new HttpEntity<>(thumbnail.getResource(), thumbnailHeaders));
+        body.add("thumbnail", new HttpEntity<>(thumbnail, thumbnailHeaders));
 
         UploadResponse response = client.post()
                 .uri("/api/videos/{id}", id)
@@ -57,6 +109,10 @@ public class OciMediaClientService implements MediaStorageStrategy {
                 .retrieve()
                 .body(UploadResponse.class);
 
+        return validate(id, response);
+    }
+
+    private UploadResponse validate(UUID id, UploadResponse response) {
         if (response == null ||
                 !id.equals(response.id()) ||
                 response.videoUrl() == null || response.videoUrl().isBlank() ||
@@ -66,5 +122,11 @@ public class OciMediaClientService implements MediaStorageStrategy {
         }
 
         return response;
+    }
+
+    @Override
+    public UploadResponse urls(UUID id) {
+        String prefix = baseUrl + "/media/" + id;
+        return new UploadResponse(id, prefix + "/video.mp4", prefix + "/thumbnail.webp");
     }
 }
