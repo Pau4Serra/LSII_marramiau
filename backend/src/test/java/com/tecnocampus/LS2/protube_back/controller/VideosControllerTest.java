@@ -47,6 +47,16 @@ class VideosControllerTest {
         var user = org.mockito.Mockito.mock(org.springframework.security.oauth2.core.oidc.user.OidcUser.class);
         assertEquals(201, videosController.uploadVideo(metadata, file, thumbnail, user).getStatusCode().value());
         org.mockito.Mockito.verify(videoService).uploadVideo(metadata, file, thumbnail, user);
-        assertEquals(200, videosController.deleteVideo("video-id").getStatusCode().value());
+    }
+
+    @Test
+    void deletionUsesTheAuthenticatedSubjectAndUuid() {
+        UUID id = UUID.randomUUID();
+        var user = org.mockito.Mockito.mock(org.springframework.security.oauth2.core.oidc.user.OidcUser.class);
+        when(user.getSubject()).thenReturn("owner-subject");
+        assertEquals(200, videosController.deleteVideo(id, user).getStatusCode().value());
+        org.mockito.Mockito.verify(videoService).deleteVideo(id, "owner-subject");
+        videosController.deleteVideo(id, null);
+        org.mockito.Mockito.verify(videoService).deleteVideo(id, null);
     }
 }

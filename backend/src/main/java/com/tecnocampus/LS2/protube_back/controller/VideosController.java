@@ -57,7 +57,9 @@ public class VideosController {
     }
 
     @PatchMapping("/{videoId}")
-    public ResponseEntity<String> deleteVideo(@PathVariable String videoId) {
+    public ResponseEntity<String> deleteVideo(@PathVariable UUID videoId,
+                                            @AuthenticationPrincipal OidcUser user) {
+        videoService.deleteVideo(videoId, user == null ? null : user.getSubject());
         return ResponseEntity.ok().body("Video deleted successfully");
     }
 }

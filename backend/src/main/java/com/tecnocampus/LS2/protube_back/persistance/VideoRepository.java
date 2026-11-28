@@ -24,6 +24,7 @@ public interface VideoRepository extends JpaRepository<Video, UUID> {
     Optional<Video> findByIdAndStatus(
             UUID id, VideoStatus status);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Video> findByIdAndChannel_GoogleSubject(
             UUID id, String googleSubject);
 

@@ -390,6 +390,17 @@ To run the tests
 npm run test
 ```
 
+### Logical video deletion
+
+Authenticated owners can call `PATCH /api/videos/{uuid}`. It returns 200 and marks
+the video `REMOVED` with `removedDate`; repeating the request preserves that date.
+Unknown UUIDs and videos belonging to another owner both return 404. UUID syntax
+errors return 400. This hides the video from catalog/search/detail/favorites in
+both storage modes; comments and likes remain stored but their video endpoints
+are unavailable. The seeder does not reactivate removed entries. Files and media
+availability flags are unchanged: direct public media URLs still work. Catalog
+channels have no Google owner; administrative catalog deletion is not implemented.
+
 ## Tooling
 
 ### Development video metadata

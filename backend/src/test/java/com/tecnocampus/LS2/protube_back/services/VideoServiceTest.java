@@ -130,6 +130,50 @@ class VideoServiceTest {
     }
 
     @Test
+    void logicalDeletionIsIdempotentAndDoesNotTouchStorageOrAvailability() {
+        var video = new Video();
+        video.setStatus(VideoStatus.ACTIVE);
+        video.setLocalAvailable(true);
+        video.setOciAvailable(true);
+        video.setLikeCount(7);
+        when(videos.findByIdAndChannel_GoogleSubject(video.getId(), "owner")).thenReturn(Optional.of(video));
+        service.deleteVideo(video.getId(), "owner");
+        assertEquals(VideoStatus.REMOVED, video.getStatus());
+        var removedDate = video.getRemovedDate();
+        assertNotNull(removedDate);
+        service.deleteVideo(video.getId(), "owner");
+        assertEquals(removedDate, video.getRemovedDate());
+        assertTrue(video.isLocalAvailable());
+        assertTrue(video.isOciAvailable());
+        assertEquals(7, video.getLikeCount());
+        verifyNoInteractions(media, users);
+        verify(videos, never()).delete(any());
+    }
+
+    @Test
+    void deletionRequiresLoginAndDoesNotRevealOtherOwnersVideos() {
+        UUID id = UUID.randomUUID();
+        for (String subject : new String[]{null, "", " "}) {
+            var error = assertThrows(ResponseStatusException.class, () -> service.deleteVideo(id, subject));
+            assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
+        }
+        verifyNoInteractions(videos, media, users);
+        var error = assertThrows(ResponseStatusException.class, () -> service.deleteVideo(id, "other-owner"));
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
+        verify(videos).findByIdAndChannel_GoogleSubject(id, "other-owner");
+    }
+
+    @Test
+    void ownerCanAlsoRemoveAnUnpublishedVideo() {
+        var video = new Video();
+        when(videos.findByIdAndChannel_GoogleSubject(video.getId(), "owner")).thenReturn(Optional.of(video));
+        service.deleteVideo(video.getId(), "owner");
+        assertEquals(VideoStatus.REMOVED, video.getStatus());
+        assertNotNull(video.getRemovedDate());
+        verifyNoInteractions(media);
+    }
+
+    @Test
     void rejectsUploadForUnknownUserBeforeSendingMedia() {
         var principal = mock(OidcUser.class);
         when(principal.getSubject()).thenReturn("unknown");

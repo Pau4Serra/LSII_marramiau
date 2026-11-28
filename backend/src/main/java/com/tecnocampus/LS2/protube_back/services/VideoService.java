@@ -141,6 +141,22 @@ public class VideoService {
                 .toList();
     }
 
+    // DELETION
+
+    // Logical deletion is global: it hides the video in both storage modes.
+    @Transactional
+    public void deleteVideo(UUID videoId, String googleSubject) {
+        if (googleSubject == null || googleSubject.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login required");
+        }
+        Video video = videoRepository.findByIdAndChannel_GoogleSubject(videoId, googleSubject)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Video not found"));
+        if (video.getStatus() != VideoStatus.REMOVED) {
+            video.setStatus(VideoStatus.REMOVED);
+            video.setRemovedDate(Instant.now());
+        }
+    }
+
     // ENTITY TO RESPONSE DTO
 
     @Transactional(readOnly = true)
