@@ -215,19 +215,18 @@ public class VideoService {
     private PublicVideoResponseDTO mapToResponse(Video video) {
         MediaStorageStrategy.UploadResponse urls = media.urls(video.getId());
         return new PublicVideoResponseDTO(
-                video.getId(),
-                video.getTitle(),
-                video.getDuration(),
-                video.getDescription(),
-                urls.thumbnailUrl(),
-                video.getChannel().getName(),
-                video.getViewCount(),
-                video.getLikeCount(),
-                video.getCategories(),
-                video.getUploadDate(),
-                video.getVideoUrl(),
-                video.getTagLabels().stream().sorted().toList()
-                urls.videoUrl()
+            video.getId(),
+            video.getTitle(),
+            video.getDuration(),
+            video.getDescription(),
+            urls.thumbnailUrl(),
+            video.getChannel().getName(),
+            video.getViewCount(),
+            video.getLikeCount(),
+            video.getCategories(),
+            video.getUploadDate(),
+            urls.videoUrl(),
+            video.getTagLabels().stream().sorted().toList()
         );
     }
 }

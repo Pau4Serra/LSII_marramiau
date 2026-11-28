@@ -61,7 +61,7 @@ search, detail and favorites. DTO fields remain `videoUrl` and `thumbnail`, buil
 as `{configured-origin}/media/{uuid}/video.mp4` and `thumbnail.webp`. User uploads
 mark only their selected storage; startup does not replicate user uploads.
 
-PostgreSQL migration `V6__media_availability.sql` preserves known completed UUID
+PostgreSQL migration `V7__media_availability.sql` preserves known completed UUID
 uploads and drops `video_url`/`thumbnail`. Numbered catalog rows become locally
 available after the seeder copies their files. Unknown legacy URL pairs stop the
 migration instead of being silently discarded. Back up an existing database first.
