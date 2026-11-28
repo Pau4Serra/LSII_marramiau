@@ -26,8 +26,9 @@ the MVP spec see [REQUIREMENT.md](./REQUIREMENT.md).
 ## 1. Generate the video store
 
 videoGrabber produces the original `.mp4` / `.webp` / `.json` triplets. LOCAL can
-serve the original media files directly. The previous JSON loader was removed;
-its replacement startup importer is pending as a separate change.
+serve the original media files directly. `InitialDataLoader` imports their JSON
+metadata at startup in LOCAL mode for both H2 and PostgreSQL. Incomplete/invalid
+triplets are skipped with a warning. OCI catalog import/publication is pending.
 
 ```bash
 cd tooling/videoGrabber
@@ -86,8 +87,9 @@ mvn spring-boot:run
 ```
 
 * Starts on **http://localhost:8080** with the `dev` profile (active by default through the Maven `dev` profile).
-* `dev` uses an in-memory H2 database. The JSON loader has been removed and the
-  replacement importer is pending; fresh H2 starts without catalog videos. Data is lost on restart.
+* `dev` uses an in-memory H2 database. In LOCAL mode the startup seeder restores
+  the catalog from STORE_DIR using stable content-derived UUIDs. H2 data is lost
+  on restart; PostgreSQL preserves existing records without duplicating the import.
 * From IntelliJ you can instead use the shared **ProtubeBackApplication** run configuration (`.run/`) — edit its
   environment variables to point to your own store folder.
 * CORS is open for `/api/**` and `/auth/**`, so the Vite dev server can call the API directly.

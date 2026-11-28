@@ -28,6 +28,7 @@ services:
     depends_on:
       - db
     environment:
+      SPRING_PROFILES_ACTIVE: ${ENV_PROTUBE_SPRING_PROFILE:-prod}
       ENV_PROTUBE_STORE_DIR: /store
       ENV_PROTUBE_UPLOAD_DIR: /uploads
       ENV_PROTUBE_DB_HOST: db

@@ -69,6 +69,26 @@ class MvcConfigTest {
     }
 
     @Test
+    void allowsAnonymousLogoRequestsThroughSecurity() throws Exception {
+        // This MVC slice has no bundled frontend: 404 means security allowed the
+        // request through, rather than redirecting the image to Google login.
+        mvc.perform(get("/protube-logo-no-bg.png"))
+                .andExpect(status().isNotFound());
+        mvc.perform(head("/protube-logo-no-bg.png"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void servesReactDocumentationWithoutLogin() throws Exception {
+        mvc.perform(get("/docs"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/docs/"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+    }
+
+    @Test
     void doesNotRegisterLocalStorageWhenDisabled() {
         ResourceHandlerRegistry registry = mock(ResourceHandlerRegistry.class);
         new MvcConfig(mock(LocalMediaStorage.class)).addResourceHandlers(registry);

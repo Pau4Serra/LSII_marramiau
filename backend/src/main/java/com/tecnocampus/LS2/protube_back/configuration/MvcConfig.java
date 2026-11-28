@@ -3,6 +3,7 @@ package com.tecnocampus.LS2.protube_back.configuration;
 import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import java.nio.file.Path;
 
@@ -12,6 +13,12 @@ public class MvcConfig implements WebMvcConfigurer {
 
     public MvcConfig(LocalMediaStorage local) {
         this.local = local;
+    }
+
+    @Override
+    public void addViewControllers(ViewControllerRegistry registry) {
+        registry.addViewController("/docs").setViewName("forward:/index.html");
+        registry.addViewController("/docs/").setViewName("forward:/index.html");
     }
 
     @Override

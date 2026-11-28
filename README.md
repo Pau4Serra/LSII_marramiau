@@ -20,9 +20,35 @@ OCI uses `ENV_PROTUBE_MEDIA_MODE=oci`, the remote origin and a backend-only serv
 key. Google login still authenticates users in Spring; it is not sent to OCI.
 Uploads require multipart `metadata` (JSON), `file` (MP4) and `thumbnail` (WEBP).
 
-The old JSON loader has been removed. Its replacement, a startup importer using
-stable content-based UUIDs, is a separate pending step: a fresh database has no
-initial catalog yet. Existing data is not deleted.
+### Initial catalog (LOCAL)
+
+`InitialDataLoader` runs at Spring startup in LOCAL mode, with either H2 or
+PostgreSQL. It reads only numbered JSON/MP4/WEBP triplets directly in STORE_DIR,
+imports videos, channels, categories and root comments, and logs/skips incomplete
+or invalid triplets. It never modifies the source files or reads UPLOAD_DIR.
+
+The video UUID comes from the bytes of the MP4 and WEBP, not their names or dates:
+the same pair has the same UUID after an H2 restart. Existing videos are not
+duplicated; edited metadata, counters, comments and REMOVED status are preserved.
+Only the media URLs of existing ACTIVE videos are refreshed to reflect the current
+numbered filenames. Changing either file creates a new identity; old database
+records are not deleted automatically. Regenerating a different source dataset
+therefore requires a separate review of its old catalog records.
+
+UUID algorithm: SHA-256 each file, then SHA-256 of UTF-8 `protube:catalog:v1`
+followed by the MP4 digest and WEBP digest; convert the result with Java's
+`UUID.nameUUIDFromBytes`. Do not change the algorithm for an existing catalog.
+This reads both complete files on every startup. No media decoding is performed.
+New user uploads still use random UUIDs.
+
+Imported channels use catalog-only identities, not Google accounts. Imported
+comments retain display names and counters, without creating Google users or
+individual likes. Tags/follower counts are not imported. SQL migrations still
+manage the schema; no fixed SQL dataset or external preparation script is needed.
+
+OCI catalog import/publication is the next block and is not implemented yet.
+OCI startup currently skips the seeder; regular authenticated uploads still work
+when the backend's service key is configured. No remote files are changed by this seeder.
 
 The project consists of building a web application where the user can watch and comment on videos uploaded by
 themselves and other registered users.
