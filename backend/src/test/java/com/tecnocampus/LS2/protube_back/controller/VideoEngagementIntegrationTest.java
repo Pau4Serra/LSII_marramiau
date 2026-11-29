@@ -32,7 +32,10 @@ import static org.springframework.security.web.context.HttpSessionSecurityContex
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = "pro_tube.media.mode=oci")
+@SpringBootTest(properties = {
+        "pro_tube.media.mode=oci",
+        "pro_tube.media.base-url=https://media.example.test"
+})
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
 @Transactional
@@ -51,8 +54,6 @@ class VideoEngagementIntegrationTest {
         var video = new Video();
         video.setTitle("Video");
         video.setDuration(60);
-        video.setThumbnail("cover");
-        video.setVideoUrl("/media/video.mp4");
         video.setOciAvailable(true);
         video.setChannel(owner);
         video.setUploadDate(Instant.now());
@@ -132,6 +133,8 @@ class VideoEngagementIntegrationTest {
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(video.getId().toString()))
                 .andExpect(jsonPath("$[0].title").value("Owned video"))
+                .andExpect(jsonPath("$[0].thumbnail")
+                        .value("https://media.example.test/media/" + video.getId() + "/thumbnail.webp"))
                 .andExpect(jsonPath("$[0].status").value("ACTIVE"))
                 .andExpect(jsonPath("$[0].viewsCount").value(2))
                 .andExpect(jsonPath("$[0].likeCount").value(6))
@@ -197,8 +200,7 @@ class VideoEngagementIntegrationTest {
         var video = new Video();
         video.setTitle(title);
         video.setDuration(60);
-        video.setThumbnail("cover");
-        video.setVideoUrl("/media/video.mp4");
+        video.setOciAvailable(true);
         video.setChannel(owner);
         video.setUploadDate(Instant.now());
         video.setStatus(status);

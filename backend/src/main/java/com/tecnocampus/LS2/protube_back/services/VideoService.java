@@ -174,7 +174,17 @@ public class VideoService {
 
     @Transactional(readOnly = true)
     public List<VideoAnalyticsResponseDTO> getAnalytics(String googleSubject) {
-        return videoRepository.getAnalyticsByOwner(googleSubject);
+        return videoRepository.getAnalyticsByOwner(googleSubject).stream()
+                .map(video -> new VideoAnalyticsResponseDTO(
+                        video.getId(),
+                        video.getTitle(),
+                        media.urls(video.getId()).thumbnailUrl(),
+                        video.getUploadDate(),
+                        video.getStatus(),
+                        video.getViewsCount(),
+                        video.getLikeCount(),
+                        video.getCommentCount()))
+                .toList();
     }
 
     @Transactional
