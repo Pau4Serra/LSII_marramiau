@@ -63,10 +63,11 @@ export function getOpenApiSpec() {
         post: {
           tags: ['Vídeos'], summary: 'Puja un vídeo i les seves metadades', security: session,
           requestBody: { required: true, content: { 'multipart/form-data': {
-            schema: { type: 'object', required: ['metadata', 'file'], properties: {
+            schema: { type: 'object', required: ['metadata', 'file', 'thumbnail'], properties: {
               metadata: ref('VideoMetadata'), file: { type: 'string', format: 'binary' },
+              thumbnail: { type: 'string', format: 'binary' },
             } },
-            encoding: { metadata: { contentType: 'application/json' } },
+            encoding: { metadata: { contentType: 'application/json' }, file: { contentType: 'video/mp4' }, thumbnail: { contentType: 'image/webp' } },
           } } },
           responses: { 201: response('Vídeo creat', ref('Video')), 404: response('Usuari no trobat') },
         },
@@ -100,8 +101,8 @@ export function getOpenApiSpec() {
           channelName: string, viewsCount: { type: 'integer' }, likeCount: { type: 'integer' },
           categories: array(string), uploadDate: { ...string, format: 'date-time' }, videoUrl: string,
         } },
-        VideoMetadata: { type: 'object', required: ['title', 'duration', 'thumbnail', 'meta'], properties: {
-          title: string, duration: { type: 'integer' }, thumbnail: string,
+        VideoMetadata: { type: 'object', required: ['title', 'duration', 'meta'], properties: {
+          title: string, duration: { type: 'integer' },
           meta: { type: 'object', properties: { description: string, categories: array(string), tags: array(string) } },
         } },
         Comment: { type: 'object', properties: {

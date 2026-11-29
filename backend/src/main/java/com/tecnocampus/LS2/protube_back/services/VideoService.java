@@ -8,6 +8,8 @@ import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.PublicVideoRespons
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.VideoAnalyticsResponseDTO;
 import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
 import com.tecnocampus.LS2.protube_back.persistance.VideoRepository;
+import com.tecnocampus.LS2.protube_back.services.media.MediaStorageContext;
+import com.tecnocampus.LS2.protube_back.services.media.MediaStorageStrategy;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -28,16 +30,16 @@ public class VideoService {
 
     private final VideoRepository videoRepository;
     private final UserRepository userRepository;
-    private final OciMediaClientService ociMediaClientService;
+    private final MediaStorageContext media;
 
     public VideoService(
             VideoRepository videoRepository,
             UserRepository userRepository,
-            OciMediaClientService ociMediaClientService) {
+            MediaStorageContext media) {
 
         this.videoRepository = videoRepository;
         this.userRepository = userRepository;
-        this.ociMediaClientService = ociMediaClientService;
+        this.media = media;
     }
 
     // UPLOAD VIDEO
@@ -46,6 +48,7 @@ public class VideoService {
     public PublicVideoResponseDTO uploadVideo(
             CreateVideoRequestDTO request,
             MultipartFile file,
+            MultipartFile thumbnail,
             OidcUser principal) {
 
         User user = userRepository.findUserByGoogleSubject(
@@ -57,20 +60,25 @@ public class VideoService {
                     HttpStatus.NOT_FOUND, "User not found");
         }
 
-        // Upload to OCI
-        OciMediaClientService.UploadResponse uploaded =
-                ociMediaClientService.upload(
-                        file,
-                        principal.getIdToken().getTokenValue()
-                );
-
         // Build Video entity and save to database
         Video video = new Video();
+        if (request == null || request.title() == null || request.title().isBlank()
+                || request.duration() == null || request.duration() <= 0 || request.meta() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid video metadata");
+        }
+        if (file == null || thumbnail == null || file.isEmpty() || thumbnail.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Video and thumbnail are required");
+        }
+        if (!"video/mp4".equals(file.getContentType()) || !"image/webp".equals(thumbnail.getContentType())) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Expected MP4 and WEBP files");
+        }
+        media.upload(video.getId(), file, thumbnail);
+        video.setLocalAvailable(media.isLocal());
+        video.setOciAvailable(!media.isLocal());
 
         video.setTitle(request.title());
         video.setDescription(request.meta().description());
         video.setDuration(request.duration());
-        video.setThumbnail(request.thumbnail());
 
         video.setCategories(
                 Category.fromMetadataList(
@@ -79,7 +87,6 @@ public class VideoService {
         );
 
         video.setChannel(user);
-        video.setVideoUrl(uploaded.url());
         video.setStatus(VideoStatus.ACTIVE);
         video.setUploadDate(Instant.now());
         video.setViewCount(0L);
@@ -99,6 +106,7 @@ public class VideoService {
         return videoRepository
                 .findByStatus(VideoStatus.ACTIVE)
                 .stream()
+                .filter(this::isAvailable)
                 .map(this::mapToResponse)
                 .toList();
     }
@@ -112,6 +120,7 @@ public class VideoService {
         return videoRepository
                 .findByIdAndStatus(
                         videoId, VideoStatus.ACTIVE)
+                .filter(this::isAvailable)
                 .map(this::mapToResponse);
     }
 
@@ -131,8 +140,25 @@ public class VideoService {
                         VideoStatus.ACTIVE
                 )
                 .stream()
+                .filter(this::isAvailable)
                 .map(this::mapToResponse)
                 .toList();
+    }
+
+    // DELETION
+
+    // Logical deletion is global: it hides the video in both storage modes.
+    @Transactional
+    public void deleteVideo(UUID videoId, String googleSubject) {
+        if (googleSubject == null || googleSubject.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login required");
+        }
+        Video video = videoRepository.findByIdAndChannel_GoogleSubject(videoId, googleSubject)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Video not found"));
+        if (video.getStatus() != VideoStatus.REMOVED) {
+            video.setStatus(VideoStatus.REMOVED);
+            video.setRemovedDate(Instant.now());
+        }
     }
 
     // ENTITY TO RESPONSE DTO
@@ -141,6 +167,7 @@ public class VideoService {
     public List<PublicVideoResponseDTO> getLikedVideos(String googleSubject) {
         return videoRepository.findLikedVideosByGoogleSubject(googleSubject, VideoStatus.ACTIVE)
                 .stream()
+                .filter(this::isAvailable)
                 .map(this::mapToResponse)
                 .toList();
     }
@@ -181,20 +208,25 @@ public class VideoService {
         return mapToResponse(video);
     }
 
+    private boolean isAvailable(Video video) {
+        return media.isLocal() ? video.isLocalAvailable() : video.isOciAvailable();
+    }
+
     private PublicVideoResponseDTO mapToResponse(Video video) {
+        MediaStorageStrategy.UploadResponse urls = media.urls(video.getId());
         return new PublicVideoResponseDTO(
-                video.getId(),
-                video.getTitle(),
-                video.getDuration(),
-                video.getDescription(),
-                video.getThumbnail(),
-                video.getChannel().getName(),
-                video.getViewCount(),
-                video.getLikeCount(),
-                video.getCategories(),
-                video.getUploadDate(),
-                video.getVideoUrl(),
-                video.getTagLabels().stream().sorted().toList()
+            video.getId(),
+            video.getTitle(),
+            video.getDuration(),
+            video.getDescription(),
+            urls.thumbnailUrl(),
+            video.getChannel().getName(),
+            video.getViewCount(),
+            video.getLikeCount(),
+            video.getCategories(),
+            video.getUploadDate(),
+            urls.videoUrl(),
+            video.getTagLabels().stream().sorted().toList()
         );
     }
 }

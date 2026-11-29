@@ -52,11 +52,13 @@ public class VideosController {
     public ResponseEntity<PublicVideoResponseDTO> uploadVideo(
             @RequestPart("metadata") CreateVideoRequestDTO metadata,
             @RequestPart("file") MultipartFile file,
+            @RequestPart("thumbnail") MultipartFile thumbnail,
             @AuthenticationPrincipal OidcUser user) {
 
         PublicVideoResponseDTO response = videoService.uploadVideo(
                 metadata,
                 file,
+                thumbnail,
                 user
         );
 
@@ -64,7 +66,9 @@ public class VideosController {
     }
 
     @PatchMapping("/{videoId}")
-    public ResponseEntity<String> deleteVideo(@PathVariable String videoId) {
+    public ResponseEntity<String> deleteVideo(@PathVariable UUID videoId,
+                                            @AuthenticationPrincipal OidcUser user) {
+        videoService.deleteVideo(videoId, user == null ? null : user.getSubject());
         return ResponseEntity.ok().body("Video deleted successfully");
     }
 

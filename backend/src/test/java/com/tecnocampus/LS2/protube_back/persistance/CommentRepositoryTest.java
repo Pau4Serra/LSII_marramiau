@@ -108,7 +108,7 @@ class CommentRepositoryTest {
         Video video = new Video();
         video.setTitle("Video");
         video.setDuration(60);
-        video.setThumbnail("thumbnail.jpg");
+        video.setLocalAvailable(true);
         video.setStatus(VideoStatus.ACTIVE);
         video.setChannel(channel);
         video.setUploadDate(Instant.parse("2026-01-01T00:00:00Z"));

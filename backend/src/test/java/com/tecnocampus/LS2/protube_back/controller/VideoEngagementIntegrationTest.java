@@ -32,7 +32,7 @@ import static org.springframework.security.web.context.HttpSessionSecurityContex
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "pro_tube.media.mode=oci")
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
 @Transactional
@@ -48,7 +48,17 @@ class VideoEngagementIntegrationTest {
     void persistsOneLikePerUserAndKeepsImportedLikes() throws Exception {
         var owner = saveUser("video-owner");
         saveUser("video-viewer");
-        var videoId = saveVideo(owner, "Video", VideoStatus.ACTIVE).getId();
+        var video = new Video();
+        video.setTitle("Video");
+        video.setDuration(60);
+        video.setThumbnail("cover");
+        video.setVideoUrl("/media/video.mp4");
+        video.setOciAvailable(true);
+        video.setChannel(owner);
+        video.setUploadDate(Instant.now());
+        video.setStatus(VideoStatus.ACTIVE);
+        video.setLikeCount(5);
+        var videoId = videos.saveAndFlush(video).getId();
         var videoUrl = "/api/videos/" + videoId;
         var likeUrl = videoUrl + "/like";
         var likedVideosUrl = "/api/users/me/liked-videos";

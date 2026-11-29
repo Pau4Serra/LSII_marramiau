@@ -46,6 +46,7 @@ public class SecurityConfig {
                         "/docs/",
                         "/index.html",
                         "/assets/**",
+                        "/protube-logo-no-bg.png",
                         "/api/videos",
                         "/api/videos/search/{query}",
                         "/api/videos/{videoId}",
@@ -55,6 +56,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/videos/*/views").permitAll()
                 .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
                 .requestMatchers(HttpMethod.HEAD, "/media/**").permitAll()
+                .requestMatchers(HttpMethod.HEAD, "/protube-logo-no-bg.png").permitAll()
                 .anyRequest().authenticated()
             )
             .oauth2Login(oauth2 -> oauth2

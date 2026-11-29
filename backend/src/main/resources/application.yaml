@@ -31,4 +31,10 @@ pro_tube:
   auth:
     success-url: ${ENV_PROTUBE_FRONTEND_URL:/}
   media:
+    mode: ${ENV_PROTUBE_MEDIA_MODE:local}
     base-url: ${ENV_PROTUBE_MEDIA_BASE_URL:https://marramiau-protube.duckdns.org}
+    api-key: ${ENV_PROTUBE_MEDIA_API_KEY:}
+    local-base-url: http://localhost:${server.port:8080}
+  store:
+    dir: ${ENV_PROTUBE_STORE_DIR:}
+    upload-dir: ${ENV_PROTUBE_UPLOAD_DIR:}

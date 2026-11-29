@@ -18,8 +18,7 @@ import java.util.UUID;
 public class Video {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+    private UUID id = UUID.randomUUID();
 
     @Column(nullable = false)
     private String title;
@@ -31,10 +30,10 @@ public class Video {
     private Integer duration;
 
     @Column(nullable = false)
-    private String thumbnail;
+    private boolean localAvailable;
 
-    @Column(nullable = true)
-    private String videoUrl;
+    @Column(nullable = false)
+    private boolean ociAvailable;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

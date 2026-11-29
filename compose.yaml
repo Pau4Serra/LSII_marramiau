@@ -28,15 +28,21 @@ services:
     depends_on:
       - db
     environment:
+      SPRING_PROFILES_ACTIVE: ${ENV_PROTUBE_SPRING_PROFILE:-prod}
       ENV_PROTUBE_STORE_DIR: /store
+      ENV_PROTUBE_UPLOAD_DIR: /uploads
       ENV_PROTUBE_DB_HOST: db
       ENV_PROTUBE_DB: ${ENV_PROTUBE_DB:-protube_db}
       ENV_PROTUBE_DB_USER: ${ENV_PROTUBE_DB_USER:-root}
       ENV_PROTUBE_DB_PASS: ${ENV_PROTUBE_DB_PASS:-pwd}
       ENV_PROTUBE_GOOGLE_CLIENT_ID: ${ENV_PROTUBE_GOOGLE_CLIENT_ID:-}
       ENV_PROTUBE_GOOGLE_CLIENT_SECRET: ${ENV_PROTUBE_GOOGLE_CLIENT_SECRET:-}
+      ENV_PROTUBE_FRONTEND_URL: /
+      ENV_PROTUBE_MEDIA_MODE: ${ENV_PROTUBE_MEDIA_MODE:-local}
+      ENV_PROTUBE_MEDIA_BASE_URL: ${ENV_PROTUBE_MEDIA_BASE_URL:-https://marramiau-protube.duckdns.org}
+      ENV_PROTUBE_MEDIA_API_KEY: ${ENV_PROTUBE_MEDIA_API_KEY:-}
     ports:
-      - "8090:8090"
+      - "8080:8080"
     volumes:
       # Whole repo: the prod profile builds ../frontend from backend/.
       - type: bind
@@ -52,6 +58,9 @@ services:
         source: ${ENV_PROTUBE_STORE_DIR:-./store}
         target: /store
         read_only: true
+      - type: bind
+        source: ${ENV_PROTUBE_UPLOAD_DIR:-./uploads}
+        target: /uploads
 
   # One-shot tool, not started by `docker compose up` (profile "tools").
   # Run with: docker compose run --rm videograbber
