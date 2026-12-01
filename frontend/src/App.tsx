@@ -8,6 +8,8 @@ import VideoPage from './pages/VideoPage';
 import ProfilePage from './pages/ProfilePage';
 import UploadPage from './pages/UploadPage';
 import { getEnv } from './utils/Env';
+import { getSavedProfile } from './utils/profileStorage';
+import { getSavedTheme, saveTheme } from './utils/themeStorage';
 import { User } from './types/user';
 import axios from 'axios';
 
@@ -87,7 +89,28 @@ function App() {
         const response = await axios.get<User>(`${getEnv().API_BASE_URL}/users/me`, {
           withCredentials: true,
         });
-        setCurrentUser(response.data);
+        const savedTheme = getSavedTheme(response.data.id);
+        if (savedTheme !== null) setDarkMode(savedTheme);
+        const savedProfile = getSavedProfile(response.data.id);
+        if (!savedProfile) {
+          setCurrentUser(response.data);
+          return;
+        }
+
+        const restoredUser = { ...response.data, ...savedProfile };
+        setCurrentUser(restoredUser);
+        if (response.data.name !== savedProfile.name || (response.data.lastname ?? '') !== savedProfile.lastname) {
+          try {
+            const restored = await axios.patch<User>(
+              `${getEnv().API_BASE_URL}/users/${response.data.id}`,
+              restoredUser,
+              { withCredentials: true }
+            );
+            setCurrentUser(restored.data);
+          } catch (error) {
+            console.error('Could not restore the saved profile to the account.', error);
+          }
+        }
       } catch {
         setCurrentUser(null);
       }
@@ -136,7 +159,11 @@ function App() {
     setPath('/');
   };
 
-  const toggleTheme = () => setDarkMode((isDarkMode) => !isDarkMode);
+  const toggleTheme = () => {
+    const nextDarkMode = !darkMode;
+    setDarkMode(nextDarkMode);
+    if (currentUser) saveTheme(currentUser.id, nextDarkMode);
+  };
   const videoMatch = path.match(/^\/videos\/([^/]+)$/);
 
   return (

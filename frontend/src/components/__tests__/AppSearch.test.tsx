@@ -2,6 +2,8 @@ import axios from 'axios';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import App from '../../App';
+import { saveProfile } from '../../utils/profileStorage';
+import { getSavedTheme } from '../../utils/themeStorage';
 
 jest.mock('axios');
 
@@ -31,7 +33,63 @@ const search = (query: string) => {
 describe('App search results', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    localStorage.clear();
     window.history.pushState({}, '', '/');
+  });
+
+  it('restores a locally saved profile after OAuth returns the original name', async () => {
+    const oauthUser = {
+      id: 'user-1',
+      name: 'OAuth Name',
+      lastname: 'OAuth Surname',
+      email: 'user@example.com',
+    };
+    const savedProfile = { name: 'Custom Name', lastname: 'Custom Surname' };
+    saveProfile(oauthUser.id, savedProfile);
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/users/me')) return Promise.resolve({ status: 200, data: oauthUser });
+      return Promise.resolve({ status: 200, data: [] });
+    });
+    jest.mocked(axios.patch).mockResolvedValue({
+      status: 200,
+      data: { ...oauthUser, ...savedProfile },
+    });
+    window.history.pushState({}, '', '/profile');
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(axios.patch).toHaveBeenCalledWith(
+        'other/users/user-1',
+        { ...oauthUser, ...savedProfile },
+        { withCredentials: true }
+      );
+    });
+    expect(await screen.findByLabelText('Name')).toHaveValue('Custom Name');
+  });
+
+  it('restores the account theme even when the logged-out theme is different', async () => {
+    const user = {
+      id: 'user-1',
+      name: 'Taylor',
+      lastname: 'Smith',
+      email: 'user@example.com',
+    };
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/users/me')) return Promise.resolve({ status: 200, data: user });
+      return Promise.resolve({ status: 200, data: [] });
+    });
+
+    const firstRender = render(<App />);
+    const enableDarkMode = await screen.findByRole('button', { name: 'Enable dark mode' });
+    fireEvent.click(enableDarkMode);
+    expect(getSavedTheme(user.id)).toBe(true);
+
+    firstRender.unmount();
+    localStorage.setItem('protube-dark-mode', 'false');
+    render(<App />);
+
+    expect(await screen.findByRole('button', { name: 'Enable light mode' })).toBeInTheDocument();
   });
 
   it('shows the empty state with the searched term when the search returns no videos', async () => {

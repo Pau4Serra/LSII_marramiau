@@ -5,6 +5,7 @@ import VideoGrid from '../components/VideoGrid';
 import { User } from '../types/user';
 import { Video } from '../types/video';
 import { getEnv } from '../utils/Env';
+import { saveProfile } from '../utils/profileStorage';
 import './ProfilePage.css';
 
 interface ProfilePageProps {
@@ -87,11 +88,19 @@ export default function ProfilePage({
     setSaveError('');
     setSaved(false);
     try {
-      const response = await axios.patch<User>(`${getEnv().API_BASE_URL}/users/${user.id}`, {
-        ...user,
-        name: name.trim(),
-        lastname: lastname.trim(),
-      }, { withCredentials: true });
+      const response = await axios.patch<User>(
+        `${getEnv().API_BASE_URL}/users/${user.id}`,
+        {
+          ...user,
+          name: name.trim(),
+          lastname: lastname.trim(),
+        },
+        { withCredentials: true }
+      );
+      saveProfile(user.id, {
+        name: response.data.name,
+        lastname: response.data.lastname ?? '',
+      });
       onProfileUpdate(response.data);
       setName(response.data.name);
       setLastname(response.data.lastname ?? '');
@@ -155,8 +164,16 @@ export default function ProfilePage({
                 <button type="submit" className="profile-primary-button" disabled={saving}>
                   {saving ? 'Saving...' : 'Save changes'}
                 </button>
-                {saved && <p className="profile-save-message" role="status">Profile saved.</p>}
-                {saveError && <p className="profile-error-message" role="alert">{saveError}</p>}
+                {saved && (
+                  <p className="profile-save-message" role="status">
+                    Profile saved.
+                  </p>
+                )}
+                {saveError && (
+                  <p className="profile-error-message" role="alert">
+                    {saveError}
+                  </p>
+                )}
               </form>
             </section>
 
@@ -191,15 +208,14 @@ export default function ProfilePage({
               )}
             </section>
 
-            <button
-              type="button"
-              className="profile-logout-button"
-              onClick={handleLogout}
-              disabled={loggingOut}
-            >
+            <button type="button" className="profile-logout-button" onClick={handleLogout} disabled={loggingOut}>
               {loggingOut ? 'Logging out...' : 'Log out'}
             </button>
-            {logoutError && <p className="profile-error-message" role="alert">{logoutError}</p>}
+            {logoutError && (
+              <p className="profile-error-message" role="alert">
+                {logoutError}
+              </p>
+            )}
           </>
         )}
       </main>
