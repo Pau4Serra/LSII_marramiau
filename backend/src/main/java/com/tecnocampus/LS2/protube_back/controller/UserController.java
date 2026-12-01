@@ -34,6 +34,11 @@ public class UserController {
         return videoService.getLikedVideos(oidcUser.getSubject());
     }
 
+    @GetMapping("/me/videos")
+    public List<PublicVideoResponseDTO> getOwnVideos(@AuthenticationPrincipal OidcUser oidcUser) {
+        return videoService.getOwnVideos(oidcUser.getSubject());
+    }
+
     @GetMapping("/me/video-analytics")
     public List<VideoAnalyticsResponseDTO> getVideoAnalytics(@AuthenticationPrincipal OidcUser oidcUser) {
         return videoService.getAnalytics(oidcUser.getSubject());

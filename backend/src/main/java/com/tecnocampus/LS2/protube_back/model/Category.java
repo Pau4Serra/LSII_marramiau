@@ -31,11 +31,27 @@ public enum Category {
         this.metadataName = metadataName;
     }
 
+    public String getLabel() {
+        return metadataName;
+    }
+
+    public static Category fromRequest(String value) {
+        if (value != null) {
+            for (Category category : values()) {
+                if (category.name().equalsIgnoreCase(value.strip())
+                        || category.metadataName.equalsIgnoreCase(value.strip())) {
+                    return category;
+                }
+            }
+        }
+        throw new IllegalArgumentException("Unknown category: " + value);
+    }
+
     public static Category fromMetadata(String value) {
         if (value != null) {
             String normalizedValue = value.strip();
             for (Category category : values()) {
-                if (category.metadataName.equalsIgnoreCase(normalizedValue)) {
+                if (category.metadataName.equalsIgnoreCase(normalizedValue) || category.name().equalsIgnoreCase(normalizedValue)) {
                     return category;
                 }
             }

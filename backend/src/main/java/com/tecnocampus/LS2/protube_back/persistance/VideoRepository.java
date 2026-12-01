@@ -2,6 +2,7 @@
 package com.tecnocampus.LS2.protube_back.persistance;
 
 import com.tecnocampus.LS2.protube_back.model.Video;
+import com.tecnocampus.LS2.protube_back.model.Category;
 import com.tecnocampus.LS2.protube_back.model.VideoStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +18,15 @@ import java.util.UUID;
 
 @Repository
 public interface VideoRepository extends JpaRepository<Video, UUID> {
+
+    @Query("""
+            select v from Video v
+            where v.status = :status and :category member of v.categories
+              and locate(lower(:query), lower(v.title)) > 0
+            """)
+    List<Video> findByCategoryAndTitle(Category category, String query, VideoStatus status);
+
+    List<Video> findByChannel_GoogleSubjectAndStatus(String subject, VideoStatus status);
 
     List<Video> findByStatus(VideoStatus status);
 
