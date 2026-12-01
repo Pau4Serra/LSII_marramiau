@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import axios from 'axios';
 import ProfilePage from '../ProfilePage';
 import { User } from '../../types/user';
+import { getSavedProfile } from '../../utils/profileStorage';
 
 jest.mock('axios');
 
@@ -34,6 +35,7 @@ const defaultProps = {
 describe('ProfilePage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedAxios.get.mockResolvedValue({ data: [] });
   });
 
   it('shows editable profile fields, only the user’s videos, and placeholder actions', () => {
@@ -62,6 +64,20 @@ describe('ProfilePage', () => {
     expect(screen.getByLabelText('Name')).toHaveValue('Alex');
   });
 
+  it('stores the saved profile locally for restoration after OAuth login', async () => {
+    mockedAxios.patch.mockResolvedValueOnce({
+      data: { ...user, name: 'Alex', lastname: 'Jones' },
+    });
+    render(<ProfilePage {...defaultProps} />);
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Alex' } });
+    fireEvent.change(screen.getByLabelText('Surname'), { target: { value: 'Jones' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Profile saved.')).toBeInTheDocument();
+    expect(getSavedProfile(user.id)).toEqual({ name: 'Alex', lastname: 'Jones' });
+  });
+
   it('logs out through the backend and notifies the parent', async () => {
     mockedAxios.post.mockResolvedValueOnce({ status: 204 });
     render(<ProfilePage {...defaultProps} />);
@@ -82,5 +98,4 @@ describe('ProfilePage', () => {
     expect(defaultProps.onLogout).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeEnabled();
   });
-
 });
