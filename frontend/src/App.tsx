@@ -16,6 +16,7 @@ import { User } from './types/user';
 import axios from 'axios';
 
 const THEME_STORAGE_KEY = 'protube-dark-mode';
+const STARTUP_POLL_INTERVAL_MS = 200;
 
 function HomePage({
   user,
@@ -81,7 +82,9 @@ function App() {
   const [path, setPath] = useState(window.location.pathname);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem(THEME_STORAGE_KEY) === 'true');
-  const { value: videos, loading, searchQuery, searchVideos, category, filterByCategory } = useAllVideos();
+  const [startupReady, setStartupReady] = useState(false);
+  const { value: videos, loading, searchQuery, searchVideos, category, filterByCategory } =
+    useAllVideos(startupReady);
 
   useEffect(() => {
     localStorage.setItem(THEME_STORAGE_KEY, String(darkMode));
@@ -91,6 +94,34 @@ function App() {
     const handlePopState = () => setPath(window.location.pathname);
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const checkStartupStatus = async () => {
+      try {
+        const response = await axios.get<{ ready: boolean }>(`${getEnv().API_BASE_URL}/startup/status`);
+        if (cancelled) return;
+
+        if (response.data.ready) {
+          setStartupReady(true);
+          return;
+        }
+
+        timeoutId = setTimeout(checkStartupStatus, STARTUP_POLL_INTERVAL_MS);
+      } catch (error) {
+        if (cancelled) return;
+        console.error('Could not check backend startup status.', error);
+      }
+    };
+
+    checkStartupStatus();
+    return () => {
+      cancelled = true;
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+    };
   }, []);
 
   useEffect(() => {
@@ -184,7 +215,23 @@ function App() {
 
   return (
     <div className={`App${darkMode ? ' App--dark' : ''}`}>
-      {path === '/profile' ? (
+      {!startupReady ? (
+        <main className="startup-loading" role="status" aria-label="Loading your videos">
+          <div className="startup-loading__spinner" aria-hidden="true" />
+          <p>
+            Loading your videos
+            <span className="startup-loading__dot" aria-hidden="true">
+              .
+            </span>
+            <span className="startup-loading__dot" aria-hidden="true">
+              .
+            </span>
+            <span className="startup-loading__dot" aria-hidden="true">
+              .
+            </span>
+          </p>
+        </main>
+      ) : path === '/profile' ? (
         <ProfilePage
           user={currentUser}
           onProfileUpdate={handleProfileUpdate}

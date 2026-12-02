@@ -15,6 +15,9 @@ const allVideos = [
 const mockApi = () => {
   jest.mocked(axios.get).mockImplementation((url: string) => {
     if (url.endsWith('/users/me')) return Promise.reject(new Error('Unauthorized'));
+    if (url.endsWith('/startup/status')) {
+      return Promise.resolve({ status: 200, data: { ready: true } });
+    }
     if (url.endsWith('/categories')) {
       return Promise.resolve({
         status: 200,
