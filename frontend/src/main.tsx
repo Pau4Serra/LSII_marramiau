@@ -12,6 +12,8 @@ createRoot(document.getElementById('root')!).render(
       <Suspense fallback={<p role="status">Carregant la documentació…</p>}>
         <ApiDocs />
       </Suspense>
-    ) : <App />}
+    ) : (
+      <App />
+    )}
   </StrictMode>
 );
