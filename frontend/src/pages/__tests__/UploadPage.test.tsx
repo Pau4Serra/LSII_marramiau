@@ -76,7 +76,7 @@ describe('UploadPage', () => {
     expect(document.querySelector<HTMLInputElement>('input[name="duration"]')).toHaveValue('84');
     expect(screen.getByRole('img', { name: 'Video thumbnail preview' })).toHaveAttribute(
       'src',
-      'data:image/jpeg;base64,preview',
+      'data:image/jpeg;base64,preview'
     );
     expect(screen.getByRole('button', { name: 'Back to profile' }).querySelector('svg')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();

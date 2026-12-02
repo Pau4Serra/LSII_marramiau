@@ -246,7 +246,11 @@ export default function VideoPage({
                   </button>
                 </div>
               </div>
-              {likeError && <p className="video-like-error" role="alert">{likeError}</p>}
+              {likeError && (
+                <p className="video-like-error" role="alert">
+                  {likeError}
+                </p>
+              )}
               {video.channelName && <p className="video-page-channel">{video.channelName}</p>}
               <details className="video-description">
                 <summary>
