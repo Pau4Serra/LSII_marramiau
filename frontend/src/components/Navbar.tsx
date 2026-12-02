@@ -89,11 +89,7 @@ export const Navbar = ({
               </svg>
             )}
           </button>
-          {!user ? (
-            <button type="button" className="navbar-login-btn" onClick={onLoginClick}>
-              Log in
-            </button>
-          ) : null}
+          {/* Sense sessió només es mostra el botó d'iniciar sessió, sense el cercle del perfil */}
           {user ? (
             <button type="button" className="navbar-profile-btn" onClick={onProfileClick} aria-label="View profile">
               {user.pictureUrl ? (
@@ -108,7 +104,9 @@ export const Navbar = ({
               )}
             </button>
           ) : (
-            <div className="navbar-avatar-placeholder" aria-label="User avatar" />
+            <button type="button" className="navbar-login-btn" onClick={onLoginClick}>
+              Log in
+            </button>
           )}
         </div>
       </div>

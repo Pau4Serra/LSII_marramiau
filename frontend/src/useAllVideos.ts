@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import axios, { AxiosError } from 'axios';
 import { getEnv } from './utils/Env';
 import { Video } from './types/video';
@@ -50,31 +50,69 @@ export function useAllVideos() {
   const [loading, setLoading] = useState<LoadingState>('idle');
   // Últim terme de cerca enviat (buit si es mostren tots els vídeos)
   const [searchQuery, setSearchQuery] = useState<string>('');
+  // Categoria seleccionada (codi del backend, p. ex. "MUSIC"); null si no n'hi ha cap
+  const [category, setCategory] = useState<string | null>(null);
+  // Valors actuals per combinar cerca i categoria sense recrear les funcions
+  const queryRef = useRef('');
+  const categoryRef = useRef<string | null>(null);
+  // Només s'aplica la resposta de l'última petició (evita respostes desordenades)
+  const requestIdRef = useRef(0);
 
-  // Funció per carregar tots els vídeos o fer la cerca al backend segons si s'especifica `query`
-  const fetchVideos = useCallback(async (query?: string) => {
+  // Carrega els vídeos combinant el terme de cerca i la categoria seleccionada
+  const loadVideos = useCallback(async (query: string, selectedCategory: string | null) => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading('loading');
-      const trimmedQuery = query?.trim();
-      setSearchQuery(trimmedQuery ?? '');
       // Si hi ha terme de cerca, consulta a l'endpoint de cerca (/search/{query}); altrament, consulta el llistat complet (/videos)
-      const url = trimmedQuery ? `${ALL_VIDEOS_URL}/search/${encodeURIComponent(trimmedQuery)}` : ALL_VIDEOS_URL;
+      const baseUrl = query ? `${ALL_VIDEOS_URL}/search/${encodeURIComponent(query)}` : ALL_VIDEOS_URL;
+      const url = selectedCategory ? `${baseUrl}?category=${encodeURIComponent(selectedCategory)}` : baseUrl;
 
       const response = await axios.get(url);
+      if (requestId !== requestIdRef.current) return;
       if (response.status === 200 && Array.isArray(response.data)) {
         setValue(normalizeVideos(response.data));
       }
       setLoading('success');
     } catch (error: unknown) {
+      if (requestId !== requestIdRef.current) return;
       setLoading('error');
       setMessage('Error fetching videos: ' + (error as AxiosError).message);
     }
   }, []);
+
+  // Cerca per text (o tots els vídeos si `query` és buit), mantenint la categoria seleccionada
+  const fetchVideos = useCallback(
+    async (query?: string) => {
+      const trimmedQuery = query?.trim() ?? '';
+      queryRef.current = trimmedQuery;
+      setSearchQuery(trimmedQuery);
+      await loadVideos(trimmedQuery, categoryRef.current);
+    },
+    [loadVideos]
+  );
+
+  // Selecciona una categoria (o cap amb null), mantenint el terme de cerca actual
+  const filterByCategory = useCallback(
+    async (selectedCategory: string | null) => {
+      categoryRef.current = selectedCategory;
+      setCategory(selectedCategory);
+      await loadVideos(queryRef.current, selectedCategory);
+    },
+    [loadVideos]
+  );
 
   // Càrrega inicial de vídeos en muntar el component
   useEffect(() => {
     fetchVideos();
   }, [fetchVideos]);
 
-  return { value, message, loading, searchQuery, searchVideos: fetchVideos };
+  return {
+    value,
+    message,
+    loading,
+    searchQuery,
+    searchVideos: fetchVideos,
+    category,
+    filterByCategory,
+  };
 }

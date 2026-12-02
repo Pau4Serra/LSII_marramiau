@@ -3,6 +3,8 @@ import './App.css';
 import Navbar from './components/Navbar';
 import VideoGrid from './components/VideoGrid';
 import NoSearchResults from './components/NoSearchResults';
+import CategoryFilter from './components/CategoryFilter';
+import { useCategories } from './useCategories';
 import { useAllVideos } from './useAllVideos';
 import VideoPage from './pages/VideoPage';
 import ProfilePage from './pages/ProfilePage';
@@ -25,6 +27,8 @@ function HomePage({
   videos,
   loading,
   searchQuery,
+  category,
+  onCategoryChange,
 }: {
   user: User | null;
   onLoginClick: () => void;
@@ -35,9 +39,14 @@ function HomePage({
   videos: ReturnType<typeof useAllVideos>['value'];
   loading: ReturnType<typeof useAllVideos>['loading'];
   searchQuery?: string;
+  category: string | null;
+  onCategoryChange: (category: string | null) => void;
 }) {
+  const categories = useCategories();
+  const categoryLabel = categories.find((item) => item.code === category)?.label ?? category ?? undefined;
   // Si la cerca ha acabat i no ha retornat cap vídeo, es mostra l'estat buit en lloc de la graella
-  const showNoResults = loading === 'success' && videos.length === 0 && Boolean(searchQuery?.trim());
+  const showNoResults =
+    loading === 'success' && videos.length === 0 && (Boolean(searchQuery?.trim()) || Boolean(category));
 
   return (
     <>
@@ -50,8 +59,9 @@ function HomePage({
         onProfileClick={onProfileClick}
       />
       <main className="App-main">
+        <CategoryFilter categories={categories} selected={category} onSelect={onCategoryChange} />
         {showNoResults ? (
-          <NoSearchResults query={searchQuery} />
+          <NoSearchResults query={searchQuery} category={categoryLabel} />
         ) : (
           <VideoGrid
             videos={videos.length > 0 ? videos : undefined}
@@ -71,7 +81,7 @@ function App() {
   const [path, setPath] = useState(window.location.pathname);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem(THEME_STORAGE_KEY) === 'true');
-  const { value: videos, loading, searchQuery, searchVideos } = useAllVideos();
+  const { value: videos, loading, searchQuery, searchVideos, category, filterByCategory } = useAllVideos();
 
   useEffect(() => {
     localStorage.setItem(THEME_STORAGE_KEY, String(darkMode));
@@ -220,6 +230,8 @@ function App() {
           videos={videos}
           loading={loading}
           searchQuery={searchQuery}
+          category={category}
+          onCategoryChange={filterByCategory}
         />
       )}
     </div>
