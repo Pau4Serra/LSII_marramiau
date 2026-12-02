@@ -86,6 +86,8 @@ export default function VideoPage({
   const { value: videos } = useAllVideos();
   const videoRef = useRef<HTMLVideoElement>(null);
   const userId = user?.id;
+  // Vídeo per al qual ja s'ha registrat la view en aquesta visita (evita comptar-la dues vegades)
+  const viewRecordedFor = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -223,6 +225,20 @@ export default function VideoPage({
     }
   };
 
+  // Es registra una view la primera vegada que el vídeo comença a reproduir-se en aquesta visita
+  const recordView = async () => {
+    if (viewRecordedFor.current === videoId) return;
+    viewRecordedFor.current = videoId;
+    try {
+      await axios.post(`${getEnv().API_BASE_URL}/videos/${videoId}/views`);
+      setVideo((current) =>
+        current && String(current.id) === videoId ? { ...current, viewsCount: (current.viewsCount ?? 0) + 1 } : current
+      );
+    } catch {
+      // Si falla, no es mostra cap error: només es perd aquesta view
+    }
+  };
+
   const toggleLike = async () => {
     if (!user) {
       onLoginClick?.();
@@ -293,6 +309,7 @@ export default function VideoPage({
                 playsInline
                 poster={video.thumbnail ? resolveMediaUrl(video.thumbnail) : undefined}
                 src={resolveMediaUrl(video.videoUrl)}
+                onPlay={recordView}
               >
                 Your browser does not support video playback.
               </video>

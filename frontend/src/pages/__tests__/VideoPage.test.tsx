@@ -224,3 +224,53 @@ describe('VideoPage owner actions', () => {
     expect(window.location.pathname).toBe('/videos/video-1');
   });
 });
+
+describe('VideoPage views', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(axios.get).mockReset();
+    jest.mocked(axios.post).mockReset();
+    jest.mocked(axios.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.endsWith('/like') ? { likeCount: 4, likedByCurrentUser: false } : { ...video, viewsCount: 10 },
+      })
+    );
+  });
+
+  it('records one view when the video starts playing and updates the counter', async () => {
+    jest.mocked(axios.post).mockResolvedValue({ status: 204 });
+    const { container } = render(<VideoPage videoId="video-1" user={null} />);
+
+    expect(await screen.findByText('10 views')).toBeInTheDocument();
+    const player = container.querySelector('video') as HTMLVideoElement;
+    fireEvent.play(player);
+
+    expect(await screen.findByText('11 views')).toBeInTheDocument();
+    expect(axios.post).toHaveBeenCalledWith('other/videos/video-1/views');
+
+    // Pausar i tornar a reproduir no compta una view nova
+    fireEvent.pause(player);
+    fireEvent.play(player);
+    await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('11 views')).toBeInTheDocument();
+  });
+
+  it('does not record a view before the video plays', async () => {
+    render(<VideoPage videoId="video-1" user={null} />);
+
+    expect(await screen.findByText('10 views')).toBeInTheDocument();
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it('keeps the counter when the view cannot be recorded', async () => {
+    jest.mocked(axios.post).mockRejectedValueOnce(new Error('Network error'));
+    const { container } = render(<VideoPage videoId="video-1" user={null} />);
+
+    expect(await screen.findByText('10 views')).toBeInTheDocument();
+    fireEvent.play(container.querySelector('video') as HTMLVideoElement);
+
+    await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('10 views')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
