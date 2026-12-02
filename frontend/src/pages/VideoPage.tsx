@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import Navbar from '../components/Navbar';
 import VideoCard from '../components/VideoCard';
 import CommentSection from '../components/CommentSection';
+import VideoActionsMenu from '../components/VideoActionsMenu';
+import { DeleteVideoDialog, EditVideoDialog } from '../components/VideoManageDialogs';
 import { getEnv } from '../utils/Env';
 import { useAllVideos } from '../useAllVideos';
 import { User } from '../types/user';
+import { Video } from '../types/video';
 import './VideoPage.css';
 
 interface VideoDetails {
@@ -34,6 +37,8 @@ interface VideoPageProps {
   onToggleTheme?: () => void;
   onSearch?: (query: string) => void;
   onProfileClick?: () => void;
+  // Avisa l'App quan el propietari edita o elimina el vídeo, per refrescar la portada
+  onVideosChanged?: () => void;
 }
 
 const resolveMediaUrl = (url: string) => {
@@ -64,6 +69,7 @@ export default function VideoPage({
   onToggleTheme,
   onSearch,
   onProfileClick,
+  onVideosChanged,
 }: VideoPageProps) {
   const [video, setVideo] = useState<VideoDetails | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,8 +79,13 @@ export default function VideoPage({
   const [likeLoading, setLikeLoading] = useState(true);
   const [likeUpdating, setLikeUpdating] = useState(false);
   const [likeError, setLikeError] = useState('');
+  const [isOwner, setIsOwner] = useState(false);
+  const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
+  const [videoActionBusy, setVideoActionBusy] = useState(false);
+  const [videoActionError, setVideoActionError] = useState('');
   const { value: videos } = useAllVideos();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const userId = user?.id;
 
   useEffect(() => {
     let active = true;
@@ -84,6 +95,8 @@ export default function VideoPage({
     setLikeCount(0);
     setLikeError('');
     setLikeLoading(true);
+    setIsOwner(false);
+    setDialog(null);
 
     const fetchVideo = async () => {
       try {
@@ -114,12 +127,26 @@ export default function VideoPage({
       }
     };
 
+    // Només el propietari veu el menú de tres punts: es comprova amb la llista dels seus vídeos
+    const fetchOwnership = async () => {
+      if (!userId) return;
+      try {
+        const response = await axios.get<Video[]>(`${getEnv().API_BASE_URL}/users/me/videos`, {
+          withCredentials: true,
+        });
+        if (active) setIsOwner(response.data.some((ownVideo) => String(ownVideo.id) === videoId));
+      } catch {
+        if (active) setIsOwner(false);
+      }
+    };
+
     fetchVideo();
     fetchLikeState();
+    fetchOwnership();
     return () => {
       active = false;
     };
-  }, [videoId, user?.id]);
+  }, [videoId, userId]);
 
   // Autoplay en obrir el vídeo: primer amb so; si el navegador ho bloqueja, en silenci.
   useEffect(() => {
@@ -153,6 +180,48 @@ export default function VideoPage({
   };
 
   const recommendations = videos.filter((candidate) => String(candidate.id) !== videoId).slice(0, 20);
+
+  const openDialog = (kind: 'edit' | 'delete') => {
+    setVideoActionError('');
+    setDialog(kind);
+  };
+
+  const closeDialog = useCallback(() => {
+    setDialog(null);
+    setVideoActionError('');
+  }, []);
+
+  const saveVideoDetails = async (details: { title: string; description: string }) => {
+    setVideoActionBusy(true);
+    setVideoActionError('');
+    try {
+      const response = await axios.patch<VideoDetails>(`${getEnv().API_BASE_URL}/videos/${videoId}/metadata`, details, {
+        withCredentials: true,
+      });
+      setVideo((current) => (current ? { ...current, ...details, ...response.data } : current));
+      setDialog(null);
+      onVideosChanged?.();
+    } catch {
+      setVideoActionError('The video details could not be saved. Please try again.');
+    } finally {
+      setVideoActionBusy(false);
+    }
+  };
+
+  const deleteVideo = async () => {
+    setVideoActionBusy(true);
+    setVideoActionError('');
+    try {
+      await axios.patch(`${getEnv().API_BASE_URL}/videos/${videoId}`, null, { withCredentials: true });
+      setDialog(null);
+      onVideosChanged?.();
+      goHome();
+    } catch {
+      setVideoActionError('The video could not be deleted. Please try again.');
+    } finally {
+      setVideoActionBusy(false);
+    }
+  };
 
   const toggleLike = async () => {
     if (!user) {
@@ -246,8 +315,21 @@ export default function VideoPage({
                   </button>
                 </div>
               </div>
-              {likeError && <p className="video-like-error" role="alert">{likeError}</p>}
-              {video.channelName && <p className="video-page-channel">{video.channelName}</p>}
+              {likeError && (
+                <p className="video-like-error" role="alert">
+                  {likeError}
+                </p>
+              )}
+              <div className="video-owner-row">
+                {video.channelName ? <p className="video-page-channel">{video.channelName}</p> : <span />}
+                {isOwner && (
+                  <VideoActionsMenu
+                    videoTitle={video.title}
+                    onEdit={() => openDialog('edit')}
+                    onDelete={() => openDialog('delete')}
+                  />
+                )}
+              </div>
               <details className="video-description">
                 <summary>
                   <span>Description</span>
@@ -273,6 +355,24 @@ export default function VideoPage({
           </div>
         )}
       </main>
+      {video && dialog === 'edit' && (
+        <EditVideoDialog
+          video={video}
+          saving={videoActionBusy}
+          error={videoActionError}
+          onSave={saveVideoDetails}
+          onCancel={closeDialog}
+        />
+      )}
+      {video && dialog === 'delete' && (
+        <DeleteVideoDialog
+          video={video}
+          deleting={videoActionBusy}
+          error={videoActionError}
+          onConfirm={deleteVideo}
+          onCancel={closeDialog}
+        />
+      )}
     </>
   );
 }

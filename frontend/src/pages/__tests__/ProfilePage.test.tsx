@@ -16,7 +16,7 @@ const user: User = {
   email: 'taylor@example.com',
 };
 
-const ownVideos = [{ id: 'own-video', title: 'My video', channelName: 'Taylor' }];
+const ownVideos = [{ id: 'own-video', title: 'My video', description: 'Old description', channelName: 'Taylor' }];
 
 // Respon segons l'endpoint: vídeos propis o vídeos amb m'agrada
 const mockAccountVideos = (videos = ownVideos) => {
@@ -35,6 +35,12 @@ const defaultProps = {
   onProfileClick: jest.fn(),
   onLogout: jest.fn(),
   onUploadClick: jest.fn(),
+  onVideosChanged: jest.fn(),
+};
+
+const openVideoAction = async (action: 'Edit details' | 'Delete video') => {
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions for My video' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: action }));
 };
 
 describe('ProfilePage', () => {
@@ -120,5 +126,82 @@ describe('ProfilePage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('You could not be logged out. Please try again.');
     expect(defaultProps.onLogout).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeEnabled();
+  });
+
+  it('edits the title and description of an uploaded video', async () => {
+    mockedAxios.patch.mockResolvedValueOnce({
+      data: { id: 'own-video', title: 'New title', description: 'New description', channelName: 'Taylor' },
+    });
+    render(<ProfilePage {...defaultProps} />);
+
+    await openVideoAction('Edit details');
+    const dialog = screen.getByRole('dialog', { name: 'Edit video details' });
+    expect(screen.getByLabelText('Title')).toHaveValue('My video');
+    expect(screen.getByLabelText('Description')).toHaveValue('Old description');
+
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: '  New title ' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'New description' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('New title')).toBeInTheDocument();
+    expect(dialog).not.toBeInTheDocument();
+    expect(mockedAxios.patch).toHaveBeenCalledWith(
+      'other/videos/own-video/metadata',
+      { title: 'New title', description: 'New description' },
+      { withCredentials: true }
+    );
+    expect(defaultProps.onVideosChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the edit dialog open with an error when saving fails', async () => {
+    mockedAxios.patch.mockRejectedValueOnce(new Error('Forbidden'));
+    render(<ProfilePage {...defaultProps} />);
+
+    await openVideoAction('Edit details');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The video details could not be saved. Please try again.'
+    );
+    expect(screen.getByRole('dialog', { name: 'Edit video details' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('My video')).toBeInTheDocument();
+  });
+
+  it('deletes an uploaded video after confirmation', async () => {
+    mockedAxios.patch.mockResolvedValueOnce({ data: 'Video deleted successfully' });
+    render(<ProfilePage {...defaultProps} />);
+
+    await openVideoAction('Delete video');
+    expect(screen.getByRole('dialog', { name: 'Delete video?' })).toHaveTextContent('“My video” will be removed');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText('You haven’t uploaded any videos yet.')).toBeInTheDocument();
+    expect(mockedAxios.patch).toHaveBeenCalledWith('other/videos/own-video', null, { withCredentials: true });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(defaultProps.onVideosChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not delete the video when the user cancels', async () => {
+    render(<ProfilePage {...defaultProps} />);
+
+    await openVideoAction('Delete video');
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mockedAxios.patch).not.toHaveBeenCalled();
+    expect(screen.getByText('My video')).toBeInTheDocument();
+  });
+
+  it('shows an error when the video cannot be deleted', async () => {
+    mockedAxios.patch.mockRejectedValueOnce(new Error('Network error'));
+    render(<ProfilePage {...defaultProps} />);
+
+    await openVideoAction('Delete video');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The video could not be deleted. Please try again.');
+    expect(screen.getByText('My video', { selector: 'h3' })).toBeInTheDocument();
   });
 });

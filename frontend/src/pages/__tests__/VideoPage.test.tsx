@@ -29,7 +29,8 @@ const video = {
 describe('VideoPage likes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.mocked(axios.get)
+    jest
+      .mocked(axios.get)
       .mockResolvedValueOnce({ data: video })
       .mockResolvedValueOnce({ data: { likeCount: 4, likedByCurrentUser: false } });
   });
@@ -79,7 +80,8 @@ describe('VideoPage likes', () => {
 
 describe('VideoPage autoplay', () => {
   beforeEach(() => {
-    jest.mocked(axios.get)
+    jest
+      .mocked(axios.get)
       .mockResolvedValueOnce({ data: video })
       .mockResolvedValueOnce({ data: { likeCount: 4, likedByCurrentUser: false } });
   });
@@ -99,7 +101,8 @@ describe('VideoPage autoplay', () => {
   });
 
   it('falls back to muted autoplay when the browser blocks playback with sound', async () => {
-    const play = jest.spyOn(HTMLMediaElement.prototype, 'play')
+    const play = jest
+      .spyOn(HTMLMediaElement.prototype, 'play')
       .mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError'))
       .mockResolvedValueOnce(undefined);
     const { container } = render(<VideoPage videoId="video-1" user={user} />);
@@ -124,5 +127,100 @@ describe('VideoPage back button', () => {
     expect(backButton).toContainElement(arrow);
     expect(backButton.firstElementChild).toBe(arrow);
     expect(arrow).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
+describe('VideoPage owner actions', () => {
+  const ownVideo = { ...video, description: 'Old description', channelName: 'Taylor' };
+
+  // Respon segons l'endpoint; `ownVideos` decideix si l'usuari és el propietari
+  const mockVideoRequests = (ownVideos: { id: string }[]) => {
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/users/me/videos')) return Promise.resolve({ data: ownVideos });
+      if (url.endsWith('/like')) return Promise.resolve({ data: { likeCount: 4, likedByCurrentUser: false } });
+      return Promise.resolve({ data: ownVideo });
+    });
+  };
+
+  const openAction = async (action: 'Edit details' | 'Delete video') => {
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for Test video' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: action }));
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(axios.get).mockReset();
+    jest.mocked(axios.patch).mockReset();
+  });
+
+  it('does not show the menu to users who do not own the video', async () => {
+    mockVideoRequests([{ id: 'another-video' }]);
+    render(<VideoPage videoId="video-1" user={user} />);
+
+    expect(await screen.findByRole('heading', { name: 'Test video' })).toBeInTheDocument();
+    await waitFor(() => expect(axios.get).toHaveBeenCalledWith('other/users/me/videos', { withCredentials: true }));
+    expect(screen.queryByRole('button', { name: /more actions/i })).not.toBeInTheDocument();
+  });
+
+  it('does not check ownership for logged-out users', async () => {
+    mockVideoRequests([{ id: 'video-1' }]);
+    render(<VideoPage videoId="video-1" user={null} />);
+
+    expect(await screen.findByRole('heading', { name: 'Test video' })).toBeInTheDocument();
+    expect(axios.get).not.toHaveBeenCalledWith('other/users/me/videos', expect.anything());
+    expect(screen.queryByRole('button', { name: /more actions/i })).not.toBeInTheDocument();
+  });
+
+  it('lets the owner edit the title and description', async () => {
+    mockVideoRequests([{ id: 'video-1' }]);
+    jest.mocked(axios.patch).mockResolvedValueOnce({
+      data: { ...ownVideo, title: 'New title', description: 'New description' },
+    });
+    const onVideosChanged = jest.fn();
+    render(<VideoPage videoId="video-1" user={user} onVideosChanged={onVideosChanged} />);
+
+    await openAction('Edit details');
+    expect(screen.getByLabelText('Title')).toHaveValue('Test video');
+    expect(screen.getByLabelText('Description')).toHaveValue('Old description');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New title' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'New description' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('heading', { name: 'New title' })).toBeInTheDocument();
+    expect(axios.patch).toHaveBeenCalledWith(
+      'other/videos/video-1/metadata',
+      { title: 'New title', description: 'New description' },
+      { withCredentials: true }
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onVideosChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the owner delete the video and goes back home', async () => {
+    mockVideoRequests([{ id: 'video-1' }]);
+    jest.mocked(axios.patch).mockResolvedValueOnce({ data: 'Video deleted successfully' });
+    const onVideosChanged = jest.fn();
+    window.history.pushState({}, '', '/videos/video-1');
+    render(<VideoPage videoId="video-1" user={user} onVideosChanged={onVideosChanged} />);
+
+    await openAction('Delete video');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(axios.patch).toHaveBeenCalledWith('other/videos/video-1', null, { withCredentials: true });
+    expect(onVideosChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the video and shows an error when deleting fails', async () => {
+    mockVideoRequests([{ id: 'video-1' }]);
+    jest.mocked(axios.patch).mockRejectedValueOnce(new Error('Network error'));
+    window.history.pushState({}, '', '/videos/video-1');
+    render(<VideoPage videoId="video-1" user={user} />);
+
+    await openAction('Delete video');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText('The video could not be deleted. Please try again.')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/videos/video-1');
   });
 });

@@ -186,6 +186,7 @@ function App() {
           onLogout={handleLogout}
           onVideoClick={handleVideoClick}
           onUploadClick={handleUploadClick}
+          onVideosChanged={() => searchVideos()}
         />
       ) : path === '/upload' ? (
         <UploadPage
@@ -206,6 +207,7 @@ function App() {
           onToggleTheme={toggleTheme}
           onSearch={handleSearch}
           onProfileClick={handleProfileClick}
+          onVideosChanged={() => searchVideos()}
         />
       ) : (
         <HomePage
