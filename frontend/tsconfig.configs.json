@@ -1,6 +1,7 @@
 {
   "include": ["*.config.ts", "*.setup.ts"],
   "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "noEmit": true,
     "outDir": "./dist/configs",
     "rootDir": "./",
