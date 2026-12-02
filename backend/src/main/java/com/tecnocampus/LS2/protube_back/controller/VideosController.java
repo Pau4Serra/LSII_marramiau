@@ -1,5 +1,6 @@
 package com.tecnocampus.LS2.protube_back.controller;
 
+import com.tecnocampus.LS2.protube_back.model.Category;
 import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.CreateVideoRequestDTO;
 import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.UpdateVideoMetadataRequestDTO;
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.PublicVideoResponseDTO;
@@ -25,8 +26,8 @@ public class VideosController {
     VideoService videoService;
 
     @GetMapping("")
-    public ResponseEntity<List<PublicVideoResponseDTO>> getVideos() {
-        return ResponseEntity.ok(videoService.getVideos());
+    public ResponseEntity<List<PublicVideoResponseDTO>> getVideos(@RequestParam(required = false) Category category) {
+        return ResponseEntity.ok(videoService.filterVideos(null, category));
     }
 
     @GetMapping("/{videoId}")
@@ -41,8 +42,9 @@ public class VideosController {
     }
 
     @GetMapping("/search/{query}")
-    public ResponseEntity<List<PublicVideoResponseDTO>> getVideosByName(@PathVariable String query) {
-        return ResponseEntity.ok(videoService.findVideosByName(query));
+    public ResponseEntity<List<PublicVideoResponseDTO>> getVideosByName(
+            @PathVariable String query, @RequestParam(required = false) Category category) {
+        return ResponseEntity.ok(videoService.filterVideos(query, category));
     }
 
     @PostMapping(

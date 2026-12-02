@@ -26,8 +26,8 @@ class VideosControllerTest {
 
     @Test
     void getVideosReturnsServiceResponse() {
-        when(videoService.getVideos()).thenReturn(List.of());
-        assertTrue(videosController.getVideos().getBody().isEmpty());
+        when(videoService.filterVideos(null, null)).thenReturn(List.of());
+        assertTrue(videosController.getVideos(null).getBody().isEmpty());
     }
 
     @Test
@@ -39,8 +39,8 @@ class VideosControllerTest {
 
     @Test
     void searchAndUploadEndpointsReturnExpectedResponses() {
-        when(videoService.findVideosByName("test")).thenReturn(List.of());
-        assertEquals(List.of(), videosController.getVideosByName("test").getBody());
+        when(videoService.filterVideos("test", null)).thenReturn(List.of());
+        assertEquals(List.of(), videosController.getVideosByName("test", null).getBody());
         var metadata = new com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.CreateVideoRequestDTO("Video", 25, null);
         var file = new org.springframework.mock.web.MockMultipartFile("file", new byte[] {1});
         var thumbnail = new org.springframework.mock.web.MockMultipartFile("thumbnail", new byte[] {2});

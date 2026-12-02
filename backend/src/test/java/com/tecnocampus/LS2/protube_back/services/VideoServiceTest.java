@@ -1,6 +1,7 @@
 package com.tecnocampus.LS2.protube_back.services;
 
 import com.tecnocampus.LS2.protube_back.model.User;
+import com.tecnocampus.LS2.protube_back.model.Category;
 import com.tecnocampus.LS2.protube_back.model.Video;
 import com.tecnocampus.LS2.protube_back.model.VideoStatus;
 import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.CreateVideoRequestDTO;
@@ -85,11 +86,39 @@ class VideoServiceTest {
             return video;
         });
 
-        var metadata = new VideoMetadataRequestDTO("Description", List.of(), List.of(), 0L, 0, "", 0);
+        var metadata = new VideoMetadataRequestDTO("Description", List.of("FILM_AND_ANIMATION", "Music", "MUSIC"), List.of(), 0L, 0, "", 0);
         var response = service.uploadVideo(new CreateVideoRequestDTO("Video", 25, metadata), file, thumbnail, principal);
         assertEquals("https://example.com/video.mp4", response.videoUrl());
         verify(media).upload(eq(response.id()), same(file), same(thumbnail));
         assertEquals("Channel", response.channelName());
+        assertEquals(List.of(Category.FILM_AND_ANIMATION,
+                Category.MUSIC), response.categories());
+    }
+
+    @Test
+    void rejectsUnknownUploadCategoriesBeforeWritingMedia() {
+        var principal = mock(OidcUser.class);
+        when(principal.getSubject()).thenReturn("owner");
+        when(users.findUserByGoogleSubject("owner")).thenReturn(new User());
+        var metadata = new VideoMetadataRequestDTO("Description", List.of("not-a-category"), List.of(), 0L, 0, "", 0);
+        var file = new MockMultipartFile("file", "video.mp4", "video/mp4", new byte[]{1});
+        var thumbnail = new MockMultipartFile("thumbnail", "thumbnail.webp", "image/webp", new byte[]{1});
+        var error = assertThrows(ResponseStatusException.class, () -> service.uploadVideo(new CreateVideoRequestDTO("Title", 1, metadata), file, thumbnail, principal));
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        verifyNoInteractions(media, videos);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void categoryFiltersRespectStorageMode(boolean localMode) {
+        var visible = new Video(); var hidden = new Video();
+        visible.setLocalAvailable(localMode); visible.setOciAvailable(!localMode);
+        hidden.setLocalAvailable(!localMode); hidden.setOciAvailable(localMode);
+        visible.setChannel(new User()); visible.setDuration(1);
+        when(media.isLocal()).thenReturn(localMode);
+        when(media.urls(visible.getId())).thenReturn(new UploadResponse(visible.getId(), "video", "thumbnail"));
+        when(videos.findByCategoryAndTitle(Category.MUSIC, "guitar", VideoStatus.ACTIVE)).thenReturn(List.of(visible, hidden));
+        assertEquals(List.of(visible.getId()), service.filterVideos(" guitar ", Category.MUSIC).stream().map(v -> v.id()).toList());
     }
 
     @Test

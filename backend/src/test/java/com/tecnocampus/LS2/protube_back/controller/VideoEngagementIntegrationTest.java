@@ -2,6 +2,7 @@ package com.tecnocampus.LS2.protube_back.controller;
 
 import com.tecnocampus.LS2.protube_back.model.Comment;
 import com.tecnocampus.LS2.protube_back.model.User;
+import com.tecnocampus.LS2.protube_back.model.Category;
 import com.tecnocampus.LS2.protube_back.model.Video;
 import com.tecnocampus.LS2.protube_back.model.VideoStatus;
 import com.tecnocampus.LS2.protube_back.persistance.CommentRepository;
@@ -46,6 +47,60 @@ class VideoEngagementIntegrationTest {
     @Autowired VideoRepository videos;
     @Autowired CommentRepository comments;
     @Autowired EntityManager entityManager;
+
+    @Test
+    void filtersExistingVideosByCategoryAndTitleAndAllowsOwnerToRecategorize() throws Exception {
+        var owner = saveUser("category-owner");
+        var other = saveUser("category-other");
+        other.setName(owner.getName());
+        var music = saveVideo(owner, "Guitar concert", VideoStatus.ACTIVE);
+        music.setCategories(new java.util.ArrayList<>(List.of(Category.MUSIC,
+                Category.EDUCATION)));
+        var removed = saveVideo(owner, "Removed guitar", VideoStatus.REMOVED);
+        removed.setCategories(List.of(Category.MUSIC));
+        var unavailable = saveVideo(owner, "Unavailable guitar", VideoStatus.ACTIVE);
+        unavailable.setOciAvailable(false);
+        unavailable.setCategories(List.of(Category.MUSIC));
+        saveVideo(other, "Other owner's video", VideoStatus.ACTIVE);
+        entityManager.flush();
+        mvc.perform(get("/api/videos")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/videos").param("category", "EDUCATION"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/categories")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].code").value("MUSIC"))
+                .andExpect(jsonPath("$[0].label").value("Music"));
+        for (String url : List.of("/api/videos", "/api/videos/search/GuItAr")) {
+            mvc.perform(get(url).param("category", "MUSIC")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].id").value(music.getId().toString()));
+        }
+        mvc.perform(get("/api/videos/search/nothing").param("category", "MUSIC"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/videos").param("category", "invalid")) .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/users/me/videos")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/api/users/me/videos").session(session("category-owner")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(music.getId().toString()));
+        String metadataUrl = "/api/videos/" + music.getId() + "/metadata";
+        mvc.perform(patch(metadataUrl).session(session("category-other"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"categories\":[\"SPORTS\"]}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(metadataUrl).session(session("category-owner"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"categories\":[\"FILM_AND_ANIMATION\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.categories[0]").value("FILM_AND_ANIMATION"));
+        entityManager.flush(); entityManager.clear();
+        mvc.perform(get("/api/videos").param("category", "MUSIC"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/videos").param("category", "FILM_AND_ANIMATION"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(music.getId().toString()));
+        mvc.perform(patch(metadataUrl).session(session("category-owner"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"categories\":[\"INVALID\"]}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(patch(metadataUrl).session(session("category-owner"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"categories\":[]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.categories.length()").value(0));
+    }
 
     @Test
     void persistsOneLikePerUserAndKeepsImportedLikes() throws Exception {

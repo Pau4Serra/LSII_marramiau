@@ -72,6 +72,13 @@ public class VideoService {
         if (!"video/mp4".equals(file.getContentType()) || !"image/webp".equals(thumbnail.getContentType())) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Expected MP4 and WEBP files");
         }
+        List<Category> categories;
+        try {
+            categories = request.meta().categories() == null ? List.of() : request.meta().categories().stream()
+                    .map(Category::fromRequest).distinct().toList();
+        } catch (IllegalArgumentException error) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid category", error);
+        }
         media.upload(video.getId(), file, thumbnail);
         video.setLocalAvailable(media.isLocal());
         video.setOciAvailable(!media.isLocal());
@@ -80,11 +87,7 @@ public class VideoService {
         video.setDescription(request.meta().description());
         video.setDuration(request.duration());
 
-        video.setCategories(
-                Category.fromMetadataList(
-                        request.meta().categories()
-                )
-        );
+        video.setCategories(categories);
 
         video.setChannel(user);
         video.setStatus(VideoStatus.ACTIVE);
@@ -109,6 +112,19 @@ public class VideoService {
                 .filter(this::isAvailable)
                 .map(this::mapToResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicVideoResponseDTO> filterVideos(String query, Category category) {
+        if (category == null) return findVideosByName(query);
+        return videoRepository.findByCategoryAndTitle(category, query == null ? "" : query.trim(), VideoStatus.ACTIVE)
+                .stream().filter(this::isAvailable).map(this::mapToResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicVideoResponseDTO> getOwnVideos(String subject) {
+        return videoRepository.findByChannel_GoogleSubjectAndStatus(subject, VideoStatus.ACTIVE)
+                .stream().filter(this::isAvailable).map(this::mapToResponse).toList();
     }
 
     // GET VIDEO BY ID

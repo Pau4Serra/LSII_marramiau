@@ -34,6 +34,7 @@ it('keeps response schemas aligned with the backend DTO fields', () => {
     VideoAnalytics: 'VideoAnalytics',
     Comment: 'Comment',
     CommentLike: 'CommentLike',
+    CategoryOption: 'Category',
   })) {
     const source = readFileSync(resolve(javaRoot, `model/dto/ResponseDTO/${dto}ResponseDTO.java`), 'utf8').replace(
       /\/\/[^\n]*/g,
@@ -45,6 +46,23 @@ it('keeps response schemas aligned with the backend DTO fields', () => {
       .map((field) => field.trim().split(/\s+/).pop());
     const schemas = spec.components.schemas as Record<string, { properties?: object }>;
     expect(Object.keys(schemas[schema].properties!).sort()).toEqual(fields.sort());
+  }
+});
+
+it('documents category filters using the backend enum', () => {
+  const source = readFileSync(resolve(javaRoot, 'model/Category.java'), 'utf8');
+  const codes = [...source.matchAll(/^\s+([A-Z_]+)\("/gm)].map((match) => match[1]);
+  expect(spec.components.schemas.Category.enum).toEqual(codes);
+  for (const path of ['/api/videos', '/api/videos/search/{query}']) {
+    const operation = paths[path].get as { parameters: unknown[] };
+    expect(operation.parameters).toContainEqual(
+      expect.objectContaining({
+        name: 'category',
+        in: 'query',
+        required: false,
+        schema: { $ref: '#/components/schemas/Category' },
+      })
+    );
   }
 });
 

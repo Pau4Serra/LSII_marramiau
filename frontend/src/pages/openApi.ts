@@ -62,6 +62,13 @@ export function getOpenApiSpec() {
     },
     servers: [{ url: getEnv().API_BASE_URL.replace(/\/api$/, '') || '/' }],
     paths: {
+      '/api/categories': {
+        get: {
+          tags: ['Categories'],
+          summary: 'Llista els codis i noms visibles de totes les categories',
+          responses: { 200: response('Catàleg de categories', array(ref('CategoryOption'))) },
+        },
+      },
       '/api/auth/login': {
         post: {
           tags: ['Sessió'],
@@ -116,6 +123,19 @@ export function getOpenApiSpec() {
           responses: { 200: response('Vídeos agradats', array(ref('Video'))) },
         },
       },
+      '/api/users/me/videos': {
+        get: {
+          tags: ['Usuaris'],
+          summary: 'Llista els vídeos propis de l’usuari autenticat',
+          description:
+            'Retorna vídeos actius i disponibles en el mode local o OCI actual. El propietari s’identifica per la sessió Google, independentment del nom del canal i del filtre públic.',
+          security: session,
+          responses: {
+            200: response('Vídeos propis', array(ref('Video'))),
+            302: response('Sense sessió: redirecció al login OAuth2'),
+          },
+        },
+      },
       '/api/users/me/video-analytics': {
         get: {
           tags: ['Usuaris'],
@@ -147,7 +167,19 @@ export function getOpenApiSpec() {
         get: {
           tags: ['Vídeos'],
           summary: 'Llista els vídeos actius',
-          responses: { 200: response('Vídeos', array(ref('Video'))) },
+          description:
+            'Només retorna vídeos disponibles en el mode local o OCI actual. Sense coincidències retorna una llista buida.',
+          parameters: [
+            {
+              name: 'category',
+              in: 'query',
+              required: false,
+              schema: ref('Category'),
+              example: 'MUSIC',
+              description: 'Codi exacte de categoria. Ometre’l retorna totes les categories.',
+            },
+          ],
+          responses: { 200: response('Vídeos', array(ref('Video'))), 400: response('Categoria invàlida') },
         },
       },
       '/api/videos/{videoId}': {
@@ -214,11 +246,14 @@ export function getOpenApiSpec() {
         patch: {
           tags: ['Vídeos'],
           summary: 'Edita les metadades d’un vídeo propi',
+          description:
+            'Només el propietari pot editar un vídeo actiu. categories substitueix la llista; [] elimina totes les categories, i ometre el camp o enviar null conserva les actuals. Els canvis s’apliquen als filtres de les consultes posteriors.',
           security: session,
           requestBody: payload(ref('UpdateVideoMetadata')),
           responses: {
             200: response('Vídeo actualitzat', ref('Video')),
             400: response('Metadades invàlides'),
+            302: response('Sense sessió: redirecció al login OAuth2'),
             403: response('Només el propietari pot editar el vídeo'),
             404: response('Vídeo actiu no trobat'),
           },
@@ -229,13 +264,27 @@ export function getOpenApiSpec() {
         get: {
           tags: ['Vídeos'],
           summary: 'Cerca vídeos actius pel títol',
-          responses: { 200: response('Coincidències', array(ref('Video'))) },
+          description:
+            'La cerca ignora majúscules i minúscules i es combina amb el filtre de categoria. Només retorna vídeos disponibles en el mode local o OCI actual.',
+          parameters: [
+            {
+              name: 'category',
+              in: 'query',
+              required: false,
+              schema: ref('Category'),
+              example: 'MUSIC',
+              description: 'Codi exacte de categoria, combinat amb la cerca pel títol (AND).',
+            },
+          ],
+          responses: { 200: response('Coincidències', array(ref('Video'))), 400: response('Categoria invàlida') },
         },
       },
       '/api/videos/upload': {
         post: {
           tags: ['Vídeos'],
           summary: 'Puja un vídeo i les seves metadades',
+          description:
+            'Assigna categories dins metadata.meta.categories amb els codis del catàleg /api/categories. La resposta retorna les categories persistides i sense duplicats.',
           security: session,
           requestBody: {
             required: true,
@@ -260,7 +309,8 @@ export function getOpenApiSpec() {
           },
           responses: {
             201: response('Vídeo creat', ref('Video')),
-            400: response('Metadades invàlides o fitxers buits'),
+            400: response('Metadades o categories invàlides, o fitxers buits'),
+            302: response('Sense sessió: redirecció al login OAuth2'),
             404: response('Usuari no trobat'),
             415: response('Cal un vídeo MP4 i una miniatura WEBP'),
           },
@@ -322,6 +372,11 @@ export function getOpenApiSpec() {
     components: {
       securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 'JSESSIONID' } },
       schemas: {
+        CategoryOption: {
+          type: 'object',
+          properties: { code: ref('Category'), label: string },
+          example: { code: 'FILM_AND_ANIMATION', label: 'Film & Animation' },
+        },
         User: {
           type: 'object',
           properties: {
@@ -378,7 +433,13 @@ export function getOpenApiSpec() {
           properties: {
             title: { ...string, maxLength: 255, pattern: '\\S' },
             description: { ...string, maxLength: 10000 },
-            categories: { ...array(ref('Category')), maxItems: 16 },
+            categories: {
+              ...array(ref('Category')),
+              maxItems: 16,
+              nullable: true,
+              description: 'Substitueix les categories. [] les elimina; null o camp omès les conserva.',
+              example: ['EDUCATION', 'MUSIC'],
+            },
             tags: { ...array({ ...string, minLength: 1, maxLength: 100, pattern: '\\S' }), maxItems: 50 },
           },
         },
@@ -411,8 +472,10 @@ export function getOpenApiSpec() {
                 description: string,
                 categories: {
                   ...array(string),
+                  nullable: true,
+                  example: ['MUSIC', 'FILM_AND_ANIMATION'],
                   description:
-                    'Noms de metadades com Music o Film & Animation; els desconeguts es converteixen en OTHER.',
+                    'Codis del catàleg /api/categories. També s’accepten noms antics com Music o Film & Animation sense distingir majúscules. Les categories desconegudes, buides o els elements nuls retornen 400 abans d’escriure fitxers. Les duplicades s’eliminen; ometre la llista, null o [] permet vídeos sense categoria.',
                 },
                 tags: array(string),
                 view_count: { type: 'integer', format: 'int64' },
