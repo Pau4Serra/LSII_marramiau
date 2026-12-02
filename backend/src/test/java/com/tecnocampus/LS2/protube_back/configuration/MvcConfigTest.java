@@ -7,10 +7,15 @@ import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -27,6 +32,7 @@ import java.nio.file.Path;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -86,6 +92,59 @@ class MvcConfigTest {
         mvc.perform(get("/docs/"))
                 .andExpect(status().isOk())
                 .andExpect(forwardedUrl("/index.html"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/videos/266104db-e3f7-3000-bfee-11a9e6b0712d",
+            "/profile",
+            "/upload"
+    })
+    void servesReactRoutesWithoutLogin(String path) throws Exception {
+        mvc.perform(get(path))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+        mvc.perform(head(path))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/videos/266104db-e3f7-3000-bfee-11a9e6b0712d",
+            "/profile",
+            "/upload"
+    })
+    void servesReactRoutesWithLogin(String path) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(SPRING_SECURITY_CONTEXT_KEY, new SecurityContextImpl(
+                new UsernamePasswordAuthenticationToken("viewer", "", java.util.List.of())));
+        mvc.perform(get(path).session(session))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+        mvc.perform(head(path).session(session))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/api/videos/266104db-e3f7-3000-bfee-11a9e6b0712d",
+            "/assets/missing.js",
+            "/media/missing.mp4"
+    })
+    void doesNotForwardApiOrMissingResourcesToReact(String path) throws Exception {
+        mvc.perform(get(path))
+                .andExpect(status().isNotFound())
+                .andExpect(forwardedUrl(null));
+    }
+
+    @Test
+    void keepsPrivateApiAndNonNavigationRequestsProtected() throws Exception {
+        mvc.perform(get("/api/users/me/videos"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/videos/266104db-e3f7-3000-bfee-11a9e6b0712d"))
+                .andExpect(status().is3xxRedirection());
     }
 
     @Test
