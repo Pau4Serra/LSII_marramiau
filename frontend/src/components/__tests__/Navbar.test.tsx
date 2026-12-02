@@ -9,7 +9,7 @@ describe('Navbar component', () => {
 
     expect(screen.getByAltText('ProTube Logo')).toBeInTheDocument();
     expect(screen.getByText('ProTube')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /search button/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /log in/i })).toBeInTheDocument();
     expect(screen.getByLabelText('User avatar')).toBeInTheDocument();
