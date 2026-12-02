@@ -37,11 +37,11 @@ describe('ProfilePage liked videos', () => {
     expect(screen.getByRole('heading', { name: 'Liked videos' })).toBeInTheDocument();
     expect(axios.get).toHaveBeenCalledWith(
       'other/users/me/liked-videos',
-      expect.objectContaining({ withCredentials: true }),
+      expect.objectContaining({ withCredentials: true })
     );
     fireEvent.click(screen.getByRole('button', { name: /a liked video/i }));
     expect(props.onVideoClick).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'liked-video', title: 'A liked video' }),
+      expect.objectContaining({ id: 'liked-video', title: 'A liked video' })
     );
   });
 

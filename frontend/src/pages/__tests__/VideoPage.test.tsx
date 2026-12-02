@@ -29,7 +29,8 @@ const video = {
 describe('VideoPage likes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.mocked(axios.get)
+    jest
+      .mocked(axios.get)
       .mockResolvedValueOnce({ data: video })
       .mockResolvedValueOnce({ data: { likeCount: 4, likedByCurrentUser: false } });
   });
@@ -79,7 +80,8 @@ describe('VideoPage likes', () => {
 
 describe('VideoPage autoplay', () => {
   beforeEach(() => {
-    jest.mocked(axios.get)
+    jest
+      .mocked(axios.get)
       .mockResolvedValueOnce({ data: video })
       .mockResolvedValueOnce({ data: { likeCount: 4, likedByCurrentUser: false } });
   });
@@ -99,7 +101,8 @@ describe('VideoPage autoplay', () => {
   });
 
   it('falls back to muted autoplay when the browser blocks playback with sound', async () => {
-    const play = jest.spyOn(HTMLMediaElement.prototype, 'play')
+    const play = jest
+      .spyOn(HTMLMediaElement.prototype, 'play')
       .mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError'))
       .mockResolvedValueOnce(undefined);
     const { container } = render(<VideoPage videoId="video-1" user={user} />);

@@ -10,12 +10,7 @@ export default function ApiDocs() {
       <nav className="container py-3" aria-label="Navegació">
         <a href="/">Torna a ProTube</a>
       </nav>
-      <SwaggerUI
-        spec={spec}
-        docExpansion="list"
-        supportedSubmitMethods={['get']}
-        withCredentials
-      />
+      <SwaggerUI spec={spec} docExpansion="list" supportedSubmitMethods={['get']} withCredentials />
     </main>
   );
 }
