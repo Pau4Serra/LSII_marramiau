@@ -46,6 +46,7 @@ public class SecurityConfig {
                         "/docs/",
                         "/index.html",
                         "/assets/**",
+                        "/media/**",
                         "/protube-logo-no-bg.png",
                         "/api/videos",
                         "/api/categories",
@@ -54,10 +55,15 @@ public class SecurityConfig {
                         "/api/videos/*/comments",
                         "/api/videos/*/like"
                 ).permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/videos/*/views").permitAll()
-                .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
-                .requestMatchers(HttpMethod.HEAD, "/media/**").permitAll()
-                .requestMatchers(HttpMethod.HEAD, "/protube-logo-no-bg.png").permitAll()
+                .requestMatchers(
+                        HttpMethod.POST, 
+                        "/api/videos/*/views"
+                ).permitAll()
+                .requestMatchers(
+                        HttpMethod.HEAD, 
+                        "/media/**",
+                        "/protube-logo-no-bg.png"
+                ).permitAll()
                 .anyRequest().authenticated()
             )
             .oauth2Login(oauth2 -> oauth2
@@ -70,8 +76,8 @@ public class SecurityConfig {
                     .deleteCookies("JSESSIONID")
                     .logoutSuccessHandler((request, response, authentication) ->
                             response.setStatus(204)
-                    )
-            );
+            )
+        );
         return http.build();
     }
 
