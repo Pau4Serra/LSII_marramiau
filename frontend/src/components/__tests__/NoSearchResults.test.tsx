@@ -22,3 +22,19 @@ describe('NoSearchResults component', () => {
     expect(screen.queryByText(/We couldn't find any results for/)).not.toBeInTheDocument();
   });
 });
+
+describe('NoSearchResults with a category', () => {
+  it('explains that the selected category has no videos', () => {
+    render(<NoSearchResults category="Music" />);
+    expect(screen.getByText(/There are no videos in/)).toHaveTextContent('There are no videos in Music yet.');
+    expect(screen.getByText('Try another category or clear the filter.')).toBeInTheDocument();
+  });
+
+  it('mentions both the query and the category', () => {
+    render(<NoSearchResults query="cats" category="Music" />);
+    expect(screen.getByText(/We couldn't find any results for/)).toHaveTextContent(
+      'We couldn\'t find any results for "cats" in Music'
+    );
+    expect(screen.getByText(/Try searching again/)).toBeInTheDocument();
+  });
+});

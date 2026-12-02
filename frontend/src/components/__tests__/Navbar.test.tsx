@@ -12,7 +12,10 @@ describe('Navbar component', () => {
     expect(screen.getByPlaceholderText('Search')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /search button/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /log in/i })).toBeInTheDocument();
-    expect(screen.getByLabelText('User avatar')).toBeInTheDocument();
+    // Sense sessió no es mostra el cercle del perfil
+    expect(screen.queryByLabelText('User avatar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View profile' })).not.toBeInTheDocument();
+    expect(document.querySelector('.navbar-avatar-placeholder')).not.toBeInTheDocument();
   });
 
   it('handles search input and form submission', () => {
