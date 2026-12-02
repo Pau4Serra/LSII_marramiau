@@ -10,7 +10,6 @@ import './ProfilePage.css';
 
 interface ProfilePageProps {
   user: User | null;
-  videos: Video[];
   onProfileUpdate: (user: User) => void;
   onLoginClick: () => void;
   darkMode: boolean;
@@ -24,7 +23,6 @@ interface ProfilePageProps {
 
 export default function ProfilePage({
   user,
-  videos,
   onProfileUpdate,
   onLoginClick,
   darkMode,
@@ -45,6 +43,9 @@ export default function ProfilePage({
   const [likedVideos, setLikedVideos] = useState<Video[]>([]);
   const [likedVideosLoading, setLikedVideosLoading] = useState(true);
   const [likedVideosError, setLikedVideosError] = useState('');
+  const [ownVideos, setOwnVideos] = useState<Video[]>([]);
+  const [ownVideosLoading, setOwnVideosLoading] = useState(true);
+  const [ownVideosError, setOwnVideosError] = useState('');
 
   useEffect(() => {
     setName(user?.name ?? '');
@@ -75,6 +76,36 @@ export default function ProfilePage({
     };
 
     fetchLikedVideos();
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      setOwnVideos([]);
+      setOwnVideosLoading(false);
+      return;
+    }
+
+    let active = true;
+    // Vídeos pujats per l'usuari autenticat (inclou els que acaba de pujar)
+    const fetchOwnVideos = async () => {
+      setOwnVideosLoading(true);
+      setOwnVideosError('');
+      try {
+        const response = await axios.get<Video[]>(`${getEnv().API_BASE_URL}/users/me/videos`, {
+          withCredentials: true,
+        });
+        if (active) setOwnVideos(response.data);
+      } catch {
+        if (active) setOwnVideosError('Your videos could not be loaded. Please try again.');
+      } finally {
+        if (active) setOwnVideosLoading(false);
+      }
+    };
+
+    fetchOwnVideos();
     return () => {
       active = false;
     };
@@ -124,8 +155,6 @@ export default function ProfilePage({
       setLoggingOut(false);
     }
   };
-
-  const ownVideos = user ? videos.filter((video) => video.channelName === user.name) : [];
 
   return (
     <>
@@ -186,7 +215,11 @@ export default function ProfilePage({
                   Upload video
                 </button>
               </div>
-              {ownVideos.length ? (
+              {ownVideosLoading ? (
+                <p role="status">Loading your videos...</p>
+              ) : ownVideosError ? (
+                <p role="alert">{ownVideosError}</p>
+              ) : ownVideos.length ? (
                 <VideoGrid videos={ownVideos} onVideoClick={onVideoClick} />
               ) : (
                 <p className="profile-empty-state">You haven’t uploaded any videos yet.</p>

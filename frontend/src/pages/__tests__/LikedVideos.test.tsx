@@ -14,7 +14,6 @@ const user: User = {
 
 const props = {
   user,
-  videos: [],
   onProfileUpdate: jest.fn(),
   onLoginClick: jest.fn(),
   darkMode: false,
@@ -23,13 +22,18 @@ const props = {
   onProfileClick: jest.fn(),
   onLogout: jest.fn(),
   onVideoClick: jest.fn(),
+  onUploadClick: jest.fn(),
 };
 
 describe('ProfilePage liked videos', () => {
   it('loads and displays liked videos from the account endpoint', async () => {
-    jest.mocked(axios.get).mockResolvedValueOnce({
-      data: [{ id: 'liked-video', title: 'A liked video', channelName: 'Creator' }],
-    });
+    jest.mocked(axios.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.endsWith('/liked-videos')
+          ? [{ id: 'liked-video', title: 'A liked video', channelName: 'Creator' }]
+          : [],
+      })
+    );
 
     render(<ProfilePage {...props} />);
 
@@ -37,16 +41,16 @@ describe('ProfilePage liked videos', () => {
     expect(screen.getByRole('heading', { name: 'Liked videos' })).toBeInTheDocument();
     expect(axios.get).toHaveBeenCalledWith(
       'other/users/me/liked-videos',
-      expect.objectContaining({ withCredentials: true }),
+      expect.objectContaining({ withCredentials: true })
     );
     fireEvent.click(screen.getByRole('button', { name: /a liked video/i }));
     expect(props.onVideoClick).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'liked-video', title: 'A liked video' }),
+      expect.objectContaining({ id: 'liked-video', title: 'A liked video' })
     );
   });
 
   it('shows an empty state when there are no liked videos', async () => {
-    jest.mocked(axios.get).mockResolvedValueOnce({ data: [] });
+    jest.mocked(axios.get).mockResolvedValue({ data: [] });
 
     render(<ProfilePage {...props} />);
 

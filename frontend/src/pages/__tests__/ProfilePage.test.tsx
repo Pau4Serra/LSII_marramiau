@@ -16,12 +16,17 @@ const user: User = {
   email: 'taylor@example.com',
 };
 
+const ownVideos = [{ id: 'own-video', title: 'My video', channelName: 'Taylor' }];
+
+// Respon segons l'endpoint: vídeos propis o vídeos amb m'agrada
+const mockAccountVideos = (videos = ownVideos) => {
+  mockedAxios.get.mockImplementation((url: string) =>
+    Promise.resolve({ data: url.endsWith('/users/me/videos') ? videos : [] })
+  );
+};
+
 const defaultProps = {
   user,
-  videos: [
-    { id: 'own-video', title: 'My video', channelName: 'Taylor' },
-    { id: 'other-video', title: 'Other video', channelName: 'Someone else' },
-  ],
   onProfileUpdate: jest.fn(),
   onLoginClick: jest.fn(),
   darkMode: false,
@@ -35,26 +40,44 @@ const defaultProps = {
 describe('ProfilePage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedAxios.get.mockResolvedValue({ data: [] });
+    mockAccountVideos();
   });
 
-  it('shows editable profile fields, only the user’s videos, and placeholder actions', () => {
+  it('shows editable profile fields, the user’s uploaded videos, and actions', async () => {
     render(<ProfilePage {...defaultProps} />);
 
     expect(screen.getByRole('heading', { name: 'Profile' })).toBeInTheDocument();
     expect(screen.getByLabelText('Name')).toHaveValue('Taylor');
     expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
     expect(screen.getByRole('heading', { name: 'Your videos' })).toBeInTheDocument();
-    expect(screen.getByText('My video')).toBeInTheDocument();
-    expect(screen.queryByText('Other video')).not.toBeInTheDocument();
+    expect(await screen.findByText('My video')).toBeInTheDocument();
+    expect(mockedAxios.get).toHaveBeenCalledWith('other/users/me/videos', { withCredentials: true });
     expect(screen.getByRole('button', { name: 'Upload video' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 
-  it('shows an empty state when the user has not uploaded videos', () => {
-    render(<ProfilePage {...defaultProps} videos={[]} />);
+  it('shows an empty state when the user has not uploaded videos', async () => {
+    mockAccountVideos([]);
+    render(<ProfilePage {...defaultProps} />);
 
-    expect(screen.getByText('You haven’t uploaded any videos yet.')).toBeInTheDocument();
+    expect(await screen.findByText('You haven’t uploaded any videos yet.')).toBeInTheDocument();
+  });
+
+  it('shows an error when the user’s videos cannot be loaded', async () => {
+    mockedAxios.get.mockImplementation((url: string) =>
+      url.endsWith('/users/me/videos') ? Promise.reject(new Error('Network error')) : Promise.resolve({ data: [] })
+    );
+    render(<ProfilePage {...defaultProps} />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your videos could not be loaded. Please try again.');
+  });
+
+  it('opens the upload page from the Upload video button', async () => {
+    render(<ProfilePage {...defaultProps} />);
+    await screen.findByText('My video');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upload video' }));
+    expect(defaultProps.onUploadClick).toHaveBeenCalledTimes(1);
   });
 
   it('allows editing the profile fields', () => {
