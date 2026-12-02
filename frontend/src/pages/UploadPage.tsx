@@ -1,7 +1,23 @@
-import { ChangeEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
+import axios from 'axios';
 import Navbar from '../components/Navbar';
 import { User } from '../types/user';
+import { Video } from '../types/video';
+import { getEnv } from '../utils/Env';
 import './UploadPage.css';
+
+// El backend només accepta vídeos MP4 i miniatures WEBP (POST /videos/upload, multipart)
+const ACCEPTED_VIDEO_TYPE = 'video/mp4';
+const THUMBNAIL_TYPE = 'image/webp';
+
+const uploadErrorMessage = (error: unknown) => {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  if (status === 401 || status === 403) return 'You need to log in again to upload videos.';
+  if (status === 413) return 'This video is too large. The maximum size is 100 MB.';
+  if (status === 415) return 'Only MP4 videos can be uploaded.';
+  if (status === 400) return 'Please check the video details and try again.';
+  return 'Your video could not be uploaded. Please try again.';
+};
 
 interface UploadPageProps {
   user: User | null;
@@ -10,6 +26,7 @@ interface UploadPageProps {
   onSearch: (query: string) => void;
   darkMode: boolean;
   onToggleTheme: () => void;
+  onUploaded: (video: Video) => void;
 }
 
 export default function UploadPage({
@@ -19,18 +36,24 @@ export default function UploadPage({
   onSearch,
   darkMode,
   onToggleTheme,
+  onUploaded,
 }: UploadPageProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
   const [thumbnailPreview, setThumbnailPreview] = useState('');
+  const [thumbnailBlob, setThumbnailBlob] = useState<Blob | null>(null);
   const [durationError, setDurationError] = useState('');
+  const [fileError, setFileError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
 
   useEffect(() => {
     if (!videoFile) {
       setDuration(null);
       setThumbnailPreview('');
+      setThumbnailBlob(null);
       setDurationError('');
       return;
     }
@@ -59,14 +82,26 @@ export default function UploadPage({
         }
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         setThumbnailPreview(canvas.toDataURL('image/jpeg'));
+        // La miniatura que s'envia al backend ha de ser WEBP
+        canvas.toBlob(
+          (blob) => {
+            const valid = blob !== null && blob.type === THUMBNAIL_TYPE;
+            setThumbnailBlob(valid ? blob : null);
+            if (!valid) setFileError('Could not create a thumbnail for this video.');
+          },
+          THUMBNAIL_TYPE,
+          0.85
+        );
       } catch {
         setThumbnailPreview('');
+        setThumbnailBlob(null);
       }
     };
     video.onerror = () => {
       setDuration(null);
       setDurationError('Could not read the duration from this video.');
       setThumbnailPreview('');
+      setThumbnailBlob(null);
     };
     video.src = objectUrl;
 
@@ -79,9 +114,59 @@ export default function UploadPage({
   }, [videoFile]);
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    setVideoFile(event.target.files?.[0] ?? null);
+    const file = event.target.files?.[0] ?? null;
     setDuration(null);
     setDurationError('');
+    setUploadError('');
+    setThumbnailBlob(null);
+    if (file && file.type !== ACCEPTED_VIDEO_TYPE) {
+      setFileError('Only MP4 videos can be uploaded.');
+      setVideoFile(null);
+      return;
+    }
+    setFileError('');
+    setVideoFile(file);
+  };
+
+  const canUpload =
+    Boolean(user) &&
+    Boolean(videoFile) &&
+    duration !== null &&
+    thumbnailBlob !== null &&
+    title.trim() !== '' &&
+    description.trim() !== '' &&
+    !uploading;
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!canUpload || !videoFile || !thumbnailBlob || duration === null) return;
+
+    const metadata = {
+      title: title.trim(),
+      duration,
+      meta: {
+        description: description.trim(),
+        categories: [],
+        tags: [],
+      },
+    };
+    const formData = new FormData();
+    // La part "metadata" s'ha d'enviar com a JSON perquè Spring la pugui deserialitzar
+    formData.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+    formData.append('file', videoFile, videoFile.name);
+    formData.append('thumbnail', thumbnailBlob, 'thumbnail.webp');
+
+    setUploading(true);
+    setUploadError('');
+    try {
+      const response = await axios.post<Video>(`${getEnv().API_BASE_URL}/videos/upload`, formData, {
+        withCredentials: true,
+      });
+      onUploaded(response.data);
+    } catch (error) {
+      setUploadError(uploadErrorMessage(error));
+      setUploading(false);
+    }
   };
 
   return (
@@ -102,7 +187,12 @@ export default function UploadPage({
           Back to profile
         </button>
         <h1>Upload a video</h1>
-        <form className="upload-form" onSubmit={(event) => event.preventDefault()}>
+        {!user && (
+          <p className="upload-login-message" role="status">
+            Log in to upload videos.
+          </p>
+        )}
+        <form className="upload-form" onSubmit={handleSubmit}>
           <section className="upload-file-panel" aria-labelledby="upload-file-heading">
             <h2 id="upload-file-heading">Video file</h2>
             <label htmlFor="upload-video-file" className="upload-file-label">
@@ -112,8 +202,9 @@ export default function UploadPage({
               id="upload-video-file"
               name="file"
               type="file"
-              accept="video/*"
+              accept={ACCEPTED_VIDEO_TYPE}
               onChange={handleFileChange}
+              disabled={uploading}
               required
             />
             <input type="hidden" name="duration" value={duration ?? ''} />
@@ -125,6 +216,11 @@ export default function UploadPage({
               <div className="upload-thumbnail-placeholder" role="img" aria-label="Video thumbnail preview">
                 {videoFile ? 'Preparing thumbnail preview…' : 'Thumbnail preview will appear here'}
               </div>
+            )}
+            {fileError && (
+              <p className="upload-error" role="alert">
+                {fileError}
+              </p>
             )}
             {durationError && (
               <p id="upload-duration-error" className="upload-error" role="alert">
@@ -141,6 +237,7 @@ export default function UploadPage({
               type="text"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
+              disabled={uploading}
               required
             />
 
@@ -151,13 +248,19 @@ export default function UploadPage({
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               rows={8}
+              disabled={uploading}
               required
             />
           </section>
 
-          <button type="button" className="upload-submit-button" disabled>
-            Upload video
+          <button type="submit" className="upload-submit-button" disabled={!canUpload}>
+            {uploading ? 'Uploading...' : 'Upload video'}
           </button>
+          {uploadError && (
+            <p className="upload-error upload-submit-error" role="alert">
+              {uploadError}
+            </p>
+          )}
         </form>
       </main>
     </>

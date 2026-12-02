@@ -1,7 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import axios from 'axios';
 import UploadPage from '../UploadPage';
 import { User } from '../../types/user';
+
+jest.mock('axios', () => {
+  const actual = jest.requireActual('axios');
+  return { __esModule: true, default: { ...actual.default, post: jest.fn() } };
+});
+
+const mockedPost = jest.mocked(axios.post);
 
 const user: User = {
   id: 'user-1',
@@ -16,10 +24,50 @@ const props = {
   onSearch: jest.fn(),
   darkMode: false,
   onToggleTheme: jest.fn(),
+  onUploaded: jest.fn(),
 };
 
 // Captured once, before any spy, so a spy left over from a failed test can never call itself.
 const originalCreateElement = document.createElement.bind(document);
+
+const thumbnailBlob = new Blob(['thumbnail'], { type: 'image/webp' });
+
+// Simula un vídeo llegible: duració, mides i un canvas que genera la miniatura WEBP
+const mockReadableVideo = (blob: Blob | null = thumbnailBlob) => {
+  const ref: { video?: HTMLVideoElement } = {};
+  jest.spyOn(document, 'createElement').mockImplementation((tagName, options) => {
+    const element = originalCreateElement(tagName, options);
+    if (tagName === 'video') {
+      ref.video = element as HTMLVideoElement;
+      Object.defineProperty(element, 'duration', { configurable: true, value: 83.2 });
+      // jsdom reports 0x0 for videos, and the component skips the thumbnail for empty frames.
+      Object.defineProperty(element, 'videoWidth', { configurable: true, value: 1280 });
+      Object.defineProperty(element, 'videoHeight', { configurable: true, value: 720 });
+    }
+    if (tagName === 'canvas') {
+      Object.defineProperty(element, 'getContext', {
+        configurable: true,
+        value: () => ({ drawImage: jest.fn() }),
+      });
+      Object.defineProperty(element, 'toDataURL', {
+        configurable: true,
+        value: () => 'data:image/jpeg;base64,preview',
+      });
+      Object.defineProperty(element, 'toBlob', {
+        configurable: true,
+        value: (callback: BlobCallback) => callback(blob),
+      });
+    }
+    return element;
+  });
+  return ref;
+};
+
+const fillAndSelectVideo = (file = new File(['video-content'], 'sample.mp4', { type: 'video/mp4' })) => {
+  fireEvent.change(screen.getByLabelText('Video title'), { target: { value: 'A new video' } });
+  fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Video details' } });
+  fireEvent.change(screen.getByLabelText('Choose a video file'), { target: { files: [file] } });
+};
 
 describe('UploadPage', () => {
   beforeEach(() => {
@@ -29,48 +77,26 @@ describe('UploadPage', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+    jest.clearAllMocks();
   });
 
-  it('lets the user enter video details and extracts duration from the selected file', () => {
-    let mediaElement: HTMLVideoElement | undefined;
-    jest.spyOn(document, 'createElement').mockImplementation((tagName, options) => {
-      const element = originalCreateElement(tagName, options);
-      if (tagName === 'video') {
-        mediaElement = element as HTMLVideoElement;
-        Object.defineProperty(mediaElement, 'duration', { configurable: true, value: 83.2 });
-        // jsdom reports 0x0 for videos, and the component skips the thumbnail for empty frames.
-        Object.defineProperty(mediaElement, 'videoWidth', { configurable: true, value: 1280 });
-        Object.defineProperty(mediaElement, 'videoHeight', { configurable: true, value: 720 });
-      }
-      if (tagName === 'canvas') {
-        Object.defineProperty(element, 'getContext', {
-          configurable: true,
-          value: () => ({ drawImage: jest.fn() }),
-        });
-        Object.defineProperty(element, 'toDataURL', {
-          configurable: true,
-          value: () => 'data:image/jpeg;base64,preview',
-        });
-      }
-      return element;
-    });
+  it('lets the user enter video details and extracts duration and thumbnail from the selected file', () => {
+    const media = mockReadableVideo();
 
     render(<UploadPage {...props} />);
 
-    fireEvent.change(screen.getByLabelText('Video title'), { target: { value: 'A new video' } });
-    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Video details' } });
-    fireEvent.change(screen.getByLabelText('Choose a video file'), {
-      target: { files: [new File(['video-content'], 'sample.mp4', { type: 'video/mp4' })] },
-    });
+    expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();
+    fillAndSelectVideo();
 
     expect(screen.getByLabelText('Video title')).toHaveValue('A new video');
     expect(screen.getByLabelText('Description')).toHaveValue('Video details');
     expect(screen.getByText('sample.mp4')).toBeInTheDocument();
     expect(screen.queryByLabelText(/duration/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();
 
-    if (!mediaElement) throw new Error('Expected a video metadata element');
-    fireEvent.loadedMetadata(mediaElement);
-    fireEvent.loadedData(mediaElement);
+    if (!media.video) throw new Error('Expected a video metadata element');
+    fireEvent.loadedMetadata(media.video);
+    fireEvent.loadedData(media.video);
 
     expect(screen.queryByLabelText(/duration/i)).not.toBeInTheDocument();
     expect(document.querySelector<HTMLInputElement>('input[name="duration"]')).toHaveValue('84');
@@ -79,6 +105,103 @@ describe('UploadPage', () => {
       'data:image/jpeg;base64,preview'
     );
     expect(screen.getByRole('button', { name: 'Back to profile' }).querySelector('svg')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload video' })).toBeEnabled();
+  });
+
+  it('uploads the video, thumbnail and metadata to the backend', async () => {
+    const uploaded = { id: 'new-video', title: 'A new video', channelName: 'Taylor' };
+    mockedPost.mockResolvedValueOnce({ data: uploaded });
+    const media = mockReadableVideo();
+    render(<UploadPage {...props} />);
+
+    fillAndSelectVideo();
+    if (!media.video) throw new Error('Expected a video metadata element');
+    fireEvent.loadedMetadata(media.video);
+    fireEvent.loadedData(media.video);
+    // jsdom cannot fill the required file input, so the form is submitted directly.
+    fireEvent.submit(screen.getByRole('button', { name: 'Upload video' }).closest('form') as HTMLFormElement);
+
+    expect(screen.getByRole('button', { name: 'Uploading...' })).toBeDisabled();
+    await waitFor(() => expect(props.onUploaded).toHaveBeenCalledWith(uploaded));
+
+    expect(mockedPost).toHaveBeenCalledWith('other/videos/upload', expect.any(FormData), { withCredentials: true });
+    const formData = mockedPost.mock.calls[0][1] as FormData;
+    const file = formData.get('file') as File;
+    const thumbnail = formData.get('thumbnail') as File;
+    expect(file.name).toBe('sample.mp4');
+    expect(file.type).toBe('video/mp4');
+    expect(thumbnail.type).toBe('image/webp');
+    const metadata = formData.get('metadata') as Blob;
+    expect(metadata.type).toBe('application/json');
+    // jsdom's Blob has no text(), so it is read with FileReader.
+    const metadataText = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.readAsText(metadata);
+    });
+    expect(JSON.parse(metadataText)).toEqual({
+      title: 'A new video',
+      duration: 84,
+      meta: { description: 'Video details', categories: [], tags: [] },
+    });
+  });
+
+  it('shows an error and lets the user retry when the upload fails', async () => {
+    mockedPost.mockRejectedValueOnce(
+      Object.assign(new Error('Payload too large'), {
+        isAxiosError: true,
+        response: { status: 413 },
+      })
+    );
+    const media = mockReadableVideo();
+    render(<UploadPage {...props} />);
+
+    fillAndSelectVideo();
+    if (!media.video) throw new Error('Expected a video metadata element');
+    fireEvent.loadedMetadata(media.video);
+    fireEvent.loadedData(media.video);
+    // jsdom cannot fill the required file input, so the form is submitted directly.
+    fireEvent.submit(screen.getByRole('button', { name: 'Upload video' }).closest('form') as HTMLFormElement);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This video is too large. The maximum size is 100 MB.');
+    expect(props.onUploaded).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Upload video' })).toBeEnabled();
+  });
+
+  it('rejects files that are not MP4 videos', () => {
+    mockReadableVideo();
+    render(<UploadPage {...props} />);
+
+    fillAndSelectVideo(new File(['video-content'], 'clip.mov', { type: 'video/quicktime' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Only MP4 videos can be uploaded.');
+    expect(screen.queryByText('clip.mov')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();
+  });
+
+  it('shows an error when a WEBP thumbnail cannot be created', () => {
+    const media = mockReadableVideo(null);
+    render(<UploadPage {...props} />);
+
+    fillAndSelectVideo();
+    if (!media.video) throw new Error('Expected a video metadata element');
+    fireEvent.loadedMetadata(media.video);
+    fireEvent.loadedData(media.video);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not create a thumbnail for this video.');
+    expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();
+  });
+
+  it('asks the user to log in before uploading', () => {
+    const media = mockReadableVideo();
+    render(<UploadPage {...props} user={null} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Log in to upload videos.');
+    fillAndSelectVideo();
+    if (!media.video) throw new Error('Expected a video metadata element');
+    fireEvent.loadedMetadata(media.video);
+    fireEvent.loadedData(media.video);
+
     expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();
   });
 

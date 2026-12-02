@@ -1,3 +1,4 @@
+import { ReactNode } from 'react';
 import { Video } from '../types/video';
 import { getEnv } from '../utils/Env';
 import './VideoCard.css';
@@ -5,6 +6,8 @@ import './VideoCard.css';
 interface VideoCardProps {
   video?: Video;
   onClick?: (video: Video) => void;
+  // Accions opcionals (p. ex. el menú de tres punts) a la dreta del títol
+  actions?: ReactNode;
 }
 
 export const formatDuration = (seconds?: number | string): string => {
@@ -45,7 +48,7 @@ export const formatViews = (views?: number | string): string => {
   return String(num);
 };
 
-export const VideoCard = ({ video, onClick }: VideoCardProps) => {
+export const VideoCard = ({ video, onClick, actions }: VideoCardProps) => {
   const isPlaceholder = !video || (!video.title && !video.thumbnail);
 
   if (isPlaceholder) {
@@ -81,18 +84,21 @@ export const VideoCard = ({ video, onClick }: VideoCardProps) => {
         )}
         {durationText && <span className="video-duration">{durationText}</span>}
       </div>
-      <div className="video-details">
-        <h3 className="video-title" title={video.title}>
-          {video.title}
-        </h3>
-        {(video.channelName || video.viewsCount !== undefined) && (
-          <div className="video-metadata">
-            {video.channelName && <span className="video-channel">{video.channelName}</span>}
-            {video.viewsCount !== undefined && (
-              <span className="video-views">{formatViews(video.viewsCount)} views</span>
-            )}
-          </div>
-        )}
+      <div className={`video-details${actions ? ' video-details--with-actions' : ''}`}>
+        <div className="video-text">
+          <h3 className="video-title" title={video.title}>
+            {video.title}
+          </h3>
+          {(video.channelName || video.viewsCount !== undefined) && (
+            <div className="video-metadata">
+              {video.channelName && <span className="video-channel">{video.channelName}</span>}
+              {video.viewsCount !== undefined && (
+                <span className="video-views">{formatViews(video.viewsCount)} views</span>
+              )}
+            </div>
+          )}
+        </div>
+        {actions}
       </div>
     </div>
   );

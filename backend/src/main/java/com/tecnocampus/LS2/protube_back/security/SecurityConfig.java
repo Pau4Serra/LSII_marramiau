@@ -42,6 +42,9 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(
                         HttpMethod.GET,
+                        "/videos/{videoId}",
+                        "/profile",
+                        "/upload",
                         "/docs",
                         "/docs/",
                         "/index.html",
@@ -61,6 +64,12 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(
                         HttpMethod.HEAD, 
+                        "/videos/{videoId}",
+                        "/profile",
+                        "/upload",
+                        "/docs",
+                        "/docs/",
+                        "/index.html",
                         "/media/**",
                         "/protube-logo-no-bg.png"
                 ).permitAll()

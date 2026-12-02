@@ -203,6 +203,10 @@ database (NFR-01 in [REQUIREMENT.md](./REQUIREMENT.md)). The PostgreSQL driver i
 
 ## Troubleshooting
 
+* **Refreshing a video redirects to login or shows a Whitelabel 404 in Docker**: Spring must allow anonymous
+  GET/HEAD navigation to React routes and forward `/videos/{videoId}`, `/profile`, and `/upload` to `/index.html`.
+  These mappings live in `SecurityConfig` and `MvcConfig`; API authentication remains separate. After updating
+  the code, run `docker compose restart backend` to rebuild and load the fix with the current Compose setup.
 * **`Could not resolve placeholder 'ENV_PROTUBE_STORE_DIR'`** (or `ENV_PROTUBE_DB_USER`, ...): the variable isn't
   set in the environment of the process running the app. IDEs usually need a restart to pick up new OS-level
   variables.

@@ -17,6 +17,10 @@ public class MvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
+        // Direct links and refreshes must load React before it resolves the page.
+        registry.addViewController("/videos/{videoId}").setViewName("forward:/index.html");
+        registry.addViewController("/profile").setViewName("forward:/index.html");
+        registry.addViewController("/upload").setViewName("forward:/index.html");
         registry.addViewController("/docs").setViewName("forward:/index.html");
         registry.addViewController("/docs/").setViewName("forward:/index.html");
     }

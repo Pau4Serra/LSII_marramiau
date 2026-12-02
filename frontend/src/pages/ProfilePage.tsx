@@ -1,7 +1,9 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import Navbar from '../components/Navbar';
 import VideoGrid from '../components/VideoGrid';
+import VideoActionsMenu from '../components/VideoActionsMenu';
+import { DeleteVideoDialog, EditVideoDialog } from '../components/VideoManageDialogs';
 import { User } from '../types/user';
 import { Video } from '../types/video';
 import { getEnv } from '../utils/Env';
@@ -10,7 +12,6 @@ import './ProfilePage.css';
 
 interface ProfilePageProps {
   user: User | null;
-  videos: Video[];
   onProfileUpdate: (user: User) => void;
   onLoginClick: () => void;
   darkMode: boolean;
@@ -20,11 +21,12 @@ interface ProfilePageProps {
   onLogout: () => void;
   onVideoClick: (video: Video) => void;
   onUploadClick: () => void;
+  // Avisa l'App quan un vídeo propi s'edita o s'elimina, per refrescar la portada
+  onVideosChanged?: () => void;
 }
 
 export default function ProfilePage({
   user,
-  videos,
   onProfileUpdate,
   onLoginClick,
   darkMode,
@@ -34,6 +36,7 @@ export default function ProfilePage({
   onLogout,
   onVideoClick,
   onUploadClick,
+  onVideosChanged,
 }: ProfilePageProps) {
   const [name, setName] = useState(user?.name ?? '');
   const [lastname, setLastname] = useState(user?.lastname ?? '');
@@ -45,6 +48,13 @@ export default function ProfilePage({
   const [likedVideos, setLikedVideos] = useState<Video[]>([]);
   const [likedVideosLoading, setLikedVideosLoading] = useState(true);
   const [likedVideosError, setLikedVideosError] = useState('');
+  const [ownVideos, setOwnVideos] = useState<Video[]>([]);
+  const [ownVideosLoading, setOwnVideosLoading] = useState(true);
+  const [ownVideosError, setOwnVideosError] = useState('');
+  const [editingVideo, setEditingVideo] = useState<Video | null>(null);
+  const [deletingVideo, setDeletingVideo] = useState<Video | null>(null);
+  const [videoActionBusy, setVideoActionBusy] = useState(false);
+  const [videoActionError, setVideoActionError] = useState('');
 
   useEffect(() => {
     setName(user?.name ?? '');
@@ -79,6 +89,91 @@ export default function ProfilePage({
       active = false;
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      setOwnVideos([]);
+      setOwnVideosLoading(false);
+      return;
+    }
+
+    let active = true;
+    // Vídeos pujats per l'usuari autenticat (inclou els que acaba de pujar)
+    const fetchOwnVideos = async () => {
+      setOwnVideosLoading(true);
+      setOwnVideosError('');
+      try {
+        const response = await axios.get<Video[]>(`${getEnv().API_BASE_URL}/users/me/videos`, {
+          withCredentials: true,
+        });
+        if (active) setOwnVideos(response.data);
+      } catch {
+        if (active) setOwnVideosError('Your videos could not be loaded. Please try again.');
+      } finally {
+        if (active) setOwnVideosLoading(false);
+      }
+    };
+
+    fetchOwnVideos();
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const openEditDialog = (video: Video) => {
+    setVideoActionError('');
+    setEditingVideo(video);
+  };
+
+  const openDeleteDialog = (video: Video) => {
+    setVideoActionError('');
+    setDeletingVideo(video);
+  };
+
+  const closeVideoDialogs = useCallback(() => {
+    setEditingVideo(null);
+    setDeletingVideo(null);
+    setVideoActionError('');
+  }, []);
+
+  const handleVideoSave = async (details: { title: string; description: string }) => {
+    if (!editingVideo) return;
+    setVideoActionBusy(true);
+    setVideoActionError('');
+    try {
+      const response = await axios.patch<Video>(
+        `${getEnv().API_BASE_URL}/videos/${editingVideo.id}/metadata`,
+        details,
+        { withCredentials: true }
+      );
+      const updated = { ...editingVideo, ...details, ...response.data };
+      setOwnVideos((videos) => videos.map((video) => (video.id === updated.id ? updated : video)));
+      setEditingVideo(null);
+      onVideosChanged?.();
+    } catch {
+      setVideoActionError('The video details could not be saved. Please try again.');
+    } finally {
+      setVideoActionBusy(false);
+    }
+  };
+
+  const handleVideoDelete = async () => {
+    if (!deletingVideo) return;
+    setVideoActionBusy(true);
+    setVideoActionError('');
+    try {
+      // El backend fa l'esborrat amb PATCH /videos/{id} (marca el vídeo com a eliminat)
+      await axios.patch(`${getEnv().API_BASE_URL}/videos/${deletingVideo.id}`, null, { withCredentials: true });
+      setOwnVideos((videos) => videos.filter((video) => video.id !== deletingVideo.id));
+      setLikedVideos((videos) => videos.filter((video) => video.id !== deletingVideo.id));
+      setDeletingVideo(null);
+      onVideosChanged?.();
+    } catch {
+      setVideoActionError('The video could not be deleted. Please try again.');
+    } finally {
+      setVideoActionBusy(false);
+    }
+  };
 
   const handleProfileSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -124,8 +219,6 @@ export default function ProfilePage({
       setLoggingOut(false);
     }
   };
-
-  const ownVideos = user ? videos.filter((video) => video.channelName === user.name) : [];
 
   return (
     <>
@@ -186,8 +279,22 @@ export default function ProfilePage({
                   Upload video
                 </button>
               </div>
-              {ownVideos.length ? (
-                <VideoGrid videos={ownVideos} onVideoClick={onVideoClick} />
+              {ownVideosLoading ? (
+                <p role="status">Loading your videos...</p>
+              ) : ownVideosError ? (
+                <p role="alert">{ownVideosError}</p>
+              ) : ownVideos.length ? (
+                <VideoGrid
+                  videos={ownVideos}
+                  onVideoClick={onVideoClick}
+                  renderActions={(video) => (
+                    <VideoActionsMenu
+                      videoTitle={video.title}
+                      onEdit={() => openEditDialog(video)}
+                      onDelete={() => openDeleteDialog(video)}
+                    />
+                  )}
+                />
               ) : (
                 <p className="profile-empty-state">You haven’t uploaded any videos yet.</p>
               )}
@@ -219,6 +326,25 @@ export default function ProfilePage({
           </>
         )}
       </main>
+      {editingVideo && (
+        <EditVideoDialog
+          key={editingVideo.id}
+          video={editingVideo}
+          saving={videoActionBusy}
+          error={videoActionError}
+          onSave={handleVideoSave}
+          onCancel={closeVideoDialogs}
+        />
+      )}
+      {deletingVideo && (
+        <DeleteVideoDialog
+          video={deletingVideo}
+          deleting={videoActionBusy}
+          error={videoActionError}
+          onConfirm={handleVideoDelete}
+          onCancel={closeVideoDialogs}
+        />
+      )}
     </>
   );
 }

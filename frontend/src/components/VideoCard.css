@@ -81,6 +81,24 @@
   gap: 4px;
 }
 
+.video-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.video-details--with-actions {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.video-details--with-actions .video-text {
+  flex: 1;
+}
+
 .video-title {
   margin: 0;
   font-size: 15px;

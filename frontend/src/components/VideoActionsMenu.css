@@ -1,0 +1,64 @@
+.video-actions {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.video-actions-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--app-text);
+  cursor: pointer;
+}
+
+.video-actions-toggle:hover,
+.video-actions-toggle:focus-visible,
+.video-actions-toggle[aria-expanded='true'] {
+  background: var(--control-background);
+}
+
+.video-actions-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.video-actions-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 6px 0;
+  border-radius: 10px;
+  background: var(--panel-background);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.video-actions-menu button {
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--app-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.video-actions-menu button:hover,
+.video-actions-menu button:focus-visible {
+  background: var(--control-background);
+}
+
+.video-actions-menu .video-actions-delete {
+  color: #d93025;
+}
