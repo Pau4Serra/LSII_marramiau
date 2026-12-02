@@ -5,7 +5,9 @@ import lombok.*;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -16,22 +18,26 @@ import java.util.UUID;
 public class Video {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+    private UUID id = UUID.randomUUID();
 
     @Column(nullable = false)
     private String title;
 
+    @Column(columnDefinition = "text")
     private String description;
 
     @Column(nullable = false)
     private Integer duration;
 
     @Column(nullable = false)
-    private String thumbnail;
+    private boolean localAvailable;
 
     @Column(nullable = false)
-    private String videoUrl;
+    private boolean ociAvailable;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private VideoStatus status = VideoStatus.PENDING;
 
     @ElementCollection
     @CollectionTable(
@@ -59,6 +65,11 @@ public class Video {
             inverseJoinColumns = @JoinColumn(name = "tag_id")
     )
     private List<Tag> tags = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "video_tag_labels", joinColumns = @JoinColumn(name = "video_id"))
+    @Column(name = "label", nullable = false, length = 100)
+    private Set<String> tagLabels = new LinkedHashSet<>();
 
     @OneToMany(
             mappedBy = "video",

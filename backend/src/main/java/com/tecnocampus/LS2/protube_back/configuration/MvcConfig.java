@@ -1,47 +1,42 @@
 package com.tecnocampus.LS2.protube_back.configuration;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.env.Environment;
-import org.springframework.web.servlet.config.annotation.*;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import java.nio.file.Path;
 
 @Configuration
-@EnableWebMvc
 public class MvcConfig implements WebMvcConfigurer {
+    private final LocalMediaStorage local;
 
-    private static final Logger LOG =
-            LoggerFactory.getLogger(MvcConfig.class);
-
-    @Autowired
-    private Environment env;
-
-    @Override
-    public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        registry
-           .addResourceHandler("/media/**")
-           .addResourceLocations(
-                   String.format("file:%s/", env.getProperty("pro_tube.store.dir")));
-
-        registry.addResourceHandler("/**")
-           .addResourceLocations("classpath:/static/", "classpath:/public/",
-                        "classpath:/resources/",
-                        "classpath:/META-INF/resources/")
-           .setCachePeriod(3600);
+    public MvcConfig(LocalMediaStorage local) {
+        this.local = local;
     }
 
     @Override
-    public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/**")
-                .allowedOrigins("http://localhost:5173", "http://127.0.0.1:5173")
-                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("*")
-                .allowCredentials(true);
-        registry.addMapping("/auth/**")
-                .allowedOrigins("http://localhost:5173", "http://127.0.0.1:5173")
-                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("*")
-                .allowCredentials(true);
+    public void addViewControllers(ViewControllerRegistry registry) {
+        registry.addViewController("/docs").setViewName("forward:/index.html");
+        registry.addViewController("/docs/").setViewName("forward:/index.html");
+    }
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        if (!local.isEnabled()) {
+            return;
+        }
+        // Original videoGrabber files. Never expose JSON metadata.
+        registry.addResourceHandler("/media/*.mp4", "/media/*.webp")
+                .addResourceLocations(location(local.storeDirectory()));
+        // New uploads live in another root; staging directories never match.
+        registry.addResourceHandler("/media/{id:[0-9a-f-]{36}}/video.mp4",
+                        "/media/{id:[0-9a-f-]{36}}/thumbnail.webp")
+                .addResourceLocations(location(local.uploadDirectory()));
+    }
+
+    private String location(Path directory) {
+        String uri = directory.toUri().toString();
+        return uri.endsWith("/") ? uri : uri + "/";
     }
 }

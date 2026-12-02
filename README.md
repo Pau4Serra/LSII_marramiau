@@ -2,6 +2,72 @@
 
 ## Project
 
+### Local video playback
+
+Set `ENV_PROTUBE_MEDIA_MODE=local` and `ENV_PROTUBE_STORE_DIR` to the original
+videoGrabber folder. Existing MP4/WEBP files do not need renaming or moving.
+Set `ENV_PROTUBE_UPLOAD_DIR` to a separate folder for normalized catalog copies and new uploads, stored as
+`{uuid}/video.mp4` and `{uuid}/thumbnail.webp`. The two directories must not be
+equal or nested in either direction, including symlink aliases. LOCAL startup
+fails if they overlap. Originals are never moved, renamed or written by uploads.
+Spring serves both roots under `/media/`, without exposing JSON or staging files.
+Compose mounts originals read-only and uploads read/write; filesystem identity
+checks also reject overlapping host bind mounts even with different container paths.
+
+Storage mode is independent of `dev` (H2) and `prod` (PostgreSQL).
+Both profiles use port 8080; run only one at a time.
+OCI uses `ENV_PROTUBE_MEDIA_MODE=oci`, the remote origin and a backend-only service
+key. Google login still authenticates users in Spring; it is not sent to OCI.
+Uploads require multipart `metadata` (JSON), `file` (MP4) and `thumbnail` (WEBP).
+
+### Initial catalog (LOCAL and OCI)
+
+`InitialDataLoader` runs at Spring startup in either storage mode, with H2 or
+PostgreSQL. It reads only numbered JSON/MP4/WEBP triplets directly in STORE_DIR,
+imports videos, channels, categories and root comments, and logs/skips incomplete
+or invalid triplets. It copies each pair to `UPLOAD_DIR/{uuid}/video.mp4` and
+`thumbnail.webp`, without changing the originals. Existing identical pairs are
+reused; incomplete, different or symlinked UUID pairs are not overwritten.
+
+The video UUID comes from the bytes of the MP4 and WEBP, not their names or dates:
+the same pair has the same UUID after an H2 restart. Existing videos are not
+duplicated; edited metadata, counters, comments and REMOVED status are preserved.
+Existing ACTIVE videos only have their availability refreshed. Changing either
+file creates a new identity; old database
+records are not deleted automatically. Regenerating a different source dataset
+therefore requires a separate review of its old catalog records.
+
+UUID algorithm: SHA-256 each file, then SHA-256 of UTF-8 `protube:catalog:v1`
+followed by the MP4 digest and WEBP digest; convert the result with Java's
+`UUID.nameUUIDFromBytes`. Do not change the algorithm for an existing catalog.
+This reads both complete files on every startup. No media decoding is performed.
+New user uploads still use random UUIDs.
+
+Imported channels use catalog-only identities, not Google accounts. Imported
+comments retain display names and counters, without creating Google users or
+individual likes. Tags/follower counts are not imported. SQL migrations still
+manage the schema; no fixed SQL dataset or external preparation script is needed.
+
+When the OCI service key is configured, startup also checks `/api/videos/{uuid}`
+and uploads missing MP4+WEBP pairs with that same UUID, regardless of LOCAL/OCI
+mode. Only a 404 triggers publication; incomplete remote pairs (409) are never
+overwritten. Publication failures are logged and import continues independently
+for each storage. Without a key, only local catalog copies are prepared. OCI can
+also run without catalog roots (both variables blank), for remote-only uploads.
+
+The `video` table stores `local_available` and `oci_available`, not media URLs.
+Spring returns only ACTIVE videos available in the selected storage, including
+search, detail and favorites. DTO fields remain `videoUrl` and `thumbnail`, built
+as `{configured-origin}/media/{uuid}/video.mp4` and `thumbnail.webp`. User uploads
+mark only their selected storage; startup does not replicate user uploads.
+
+PostgreSQL migration `V7__media_availability.sql` preserves known completed UUID
+uploads and drops `video_url`/`thumbnail`. Numbered catalog rows become locally
+available after the seeder copies their files. Unknown legacy URL pairs stop the
+migration instead of being silently discarded. Back up an existing database first.
+This V6 must not be applied over the discarded Java V6 `media references`; that
+experimental database needs a reviewed restore or a separate migration strategy.
+
 The project consists of building a web application where the user can watch and comment on videos uploaded by
 themselves and other registered users.
 
@@ -324,7 +390,45 @@ To run the tests
 npm run test
 ```
 
+### Startup availability reconciliation
+
+After the seeder, `MediaReconciler` updates availability for existing database
+records independently in LOCAL and OCI. A confirmed missing/incomplete pair sets
+its storage flag to false. It does not enable unadvertised copies automatically;
+successful seeding/uploads remain responsible for marking them available. Existing
+VideoService filters then hide unavailable videos from lists, searches, details
+and favorites for the selected storage. REMOVED status is never reactivated.
+
+Files without a database row are retained, as are records without files. No files,
+rows, comments or likes are deleted, and lost H2 metadata is not reconstructed.
+Originals, staging folders, unknown names and symlink targets are not scanned.
+This policy does not require separate DEV/PROD storage or an OCI listing endpoint.
+
+OCI uses GET checks for database UUIDs, reusing successful seeder checks. Network,
+authentication and invalid-response errors are UNVERIFIED and preserve the previous
+availability flags; unconfigured/unreadable storage is also left unchanged.
+Checks happen at startup, not on every frontend request. If files disappear while
+Spring is running, availability is refreshed on the next startup.
+
+### Logical video deletion
+
+Authenticated owners can call `PATCH /api/videos/{uuid}`. It returns 200 and marks
+the video `REMOVED` with `removedDate`; repeating the request preserves that date.
+Unknown UUIDs and videos belonging to another owner both return 404. UUID syntax
+errors return 400. This hides the video from catalog/search/detail/favorites in
+both storage modes; comments and likes remain stored but their video endpoints
+are unavailable. The seeder does not reactivate removed entries. Files and media
+availability flags are unchanged: direct public media URLs still work. Catalog
+channels have no Google owner; administrative catalog deletion is not implemented.
+
 ## Tooling
+
+### Development video metadata
+
+See [Initial catalog (LOCAL and OCI)](#initial-catalog-local-and-oci). Configure
+separate original/upload roots. DEV/H2 and PROD/PostgreSQL use the same catalog
+identity and publication behavior; storage mode only selects which available
+videos and media origin are returned to the frontend.
 
 ### Video grabber
 

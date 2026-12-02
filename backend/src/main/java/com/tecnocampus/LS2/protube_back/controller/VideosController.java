@@ -1,10 +1,19 @@
 package com.tecnocampus.LS2.protube_back.controller;
 
+import com.tecnocampus.LS2.protube_back.model.Category;
+import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.CreateVideoRequestDTO;
+import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.UpdateVideoMetadataRequestDTO;
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.PublicVideoResponseDTO;
 import com.tecnocampus.LS2.protube_back.services.VideoService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -17,8 +26,8 @@ public class VideosController {
     VideoService videoService;
 
     @GetMapping("")
-    public ResponseEntity<List<PublicVideoResponseDTO>> getVideos() {
-        return ResponseEntity.ok(videoService.getVideos());
+    public ResponseEntity<List<PublicVideoResponseDTO>> getVideos(@RequestParam(required = false) Category category) {
+        return ResponseEntity.ok(videoService.filterVideos(null, category));
     }
 
     @GetMapping("/{videoId}")
@@ -26,18 +35,50 @@ public class VideosController {
         return ResponseEntity.of(videoService.findVideoById(videoId));
     }
 
-    @GetMapping("/search/{query}")
-    public ResponseEntity<List<PublicVideoResponseDTO>> getVideosByName(@PathVariable String query) {
-        return ResponseEntity.ok(videoService.findVideosByName(query));
+    @PostMapping("/{videoId}/views")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void recordView(@PathVariable UUID videoId) {
+        videoService.recordView(videoId);
     }
 
-    @PostMapping("/upload")
-    public ResponseEntity<String> uploadVideo() {
-        return ResponseEntity.ok().body("Video uploaded successfully");
+    @GetMapping("/search/{query}")
+    public ResponseEntity<List<PublicVideoResponseDTO>> getVideosByName(
+            @PathVariable String query, @RequestParam(required = false) Category category) {
+        return ResponseEntity.ok(videoService.filterVideos(query, category));
+    }
+
+    @PostMapping(
+            value = "/upload",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<PublicVideoResponseDTO> uploadVideo(
+            @RequestPart("metadata") CreateVideoRequestDTO metadata,
+            @RequestPart("file") MultipartFile file,
+            @RequestPart("thumbnail") MultipartFile thumbnail,
+            @AuthenticationPrincipal OidcUser user) {
+
+        PublicVideoResponseDTO response = videoService.uploadVideo(
+                metadata,
+                file,
+                thumbnail,
+                user
+        );
+
+        return ResponseEntity.status(201).body(response);
     }
 
     @PatchMapping("/{videoId}")
-    public ResponseEntity<String> deleteVideo(@PathVariable String videoId) {
+    public ResponseEntity<String> deleteVideo(@PathVariable UUID videoId,
+                                            @AuthenticationPrincipal OidcUser user) {
+        videoService.deleteVideo(videoId, user == null ? null : user.getSubject());
         return ResponseEntity.ok().body("Video deleted successfully");
+    }
+
+    @PatchMapping("/{videoId}/metadata")
+    public PublicVideoResponseDTO updateMetadata(
+            @PathVariable UUID videoId,
+            @Valid @RequestBody UpdateVideoMetadataRequestDTO request,
+            @AuthenticationPrincipal OidcUser user) {
+        return videoService.updateMetadata(videoId, user.getSubject(), request);
     }
 }

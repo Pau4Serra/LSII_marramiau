@@ -1,8 +1,5 @@
 server:
-  port: 8090
-
-pro_tube:
-  load_initial_data: false
+  port: 8080
 
 spring:
   datasource:
@@ -14,8 +11,6 @@ spring:
     hibernate:
       ddl-auto: validate
     database-platform: org.hibernate.dialect.PostgreSQLDialect
-  mvc:
-    static-path-pattern: /media/**
 
 logging:
   level:

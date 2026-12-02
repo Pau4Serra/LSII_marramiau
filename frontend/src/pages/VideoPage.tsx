@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import Navbar from '../components/Navbar';
 import VideoCard from '../components/VideoCard';
+import CommentSection from '../components/CommentSection';
 import { getEnv } from '../utils/Env';
 import { useAllVideos } from '../useAllVideos';
 import { User } from '../types/user';
@@ -20,6 +21,11 @@ interface VideoDetails {
   videoUrl: string;
 }
 
+interface VideoLikeState {
+  likeCount: number;
+  likedByCurrentUser: boolean;
+}
+
 interface VideoPageProps {
   videoId: string;
   user?: User | null;
@@ -27,6 +33,7 @@ interface VideoPageProps {
   darkMode?: boolean;
   onToggleTheme?: () => void;
   onSearch?: (query: string) => void;
+  onProfileClick?: () => void;
 }
 
 const resolveMediaUrl = (url: string) => {
@@ -49,30 +56,91 @@ const formatCount = (count: number) => {
   return count.toString();
 };
 
-export default function VideoPage({ videoId, user, onLoginClick, darkMode, onToggleTheme, onSearch }: VideoPageProps) {
+export default function VideoPage({
+  videoId,
+  user,
+  onLoginClick,
+  darkMode,
+  onToggleTheme,
+  onSearch,
+  onProfileClick,
+}: VideoPageProps) {
   const [video, setVideo] = useState<VideoDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
+  const [likeLoading, setLikeLoading] = useState(true);
+  const [likeUpdating, setLikeUpdating] = useState(false);
+  const [likeError, setLikeError] = useState('');
   const { value: videos } = useAllVideos();
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    setLiked(false);
+    setLikeCount(0);
+    setLikeError('');
+    setLikeLoading(true);
+
     const fetchVideo = async () => {
       try {
         const response = await axios.get<VideoDetails>(`${getEnv().API_BASE_URL}/videos/${videoId}`);
+        if (!active) return;
         setVideo(response.data);
-        setLiked(false);
         setLikeCount(response.data.likeCount ?? 0);
       } catch {
-        setError('Video not found or unavailable.');
+        if (active) setError('Video not found or unavailable.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
+      }
+    };
+
+    const fetchLikeState = async () => {
+      try {
+        const response = await axios.get<VideoLikeState>(`${getEnv().API_BASE_URL}/videos/${videoId}/like`, {
+          withCredentials: true,
+        });
+        if (active) {
+          setLiked(response.data.likedByCurrentUser);
+          setLikeCount(response.data.likeCount);
+        }
+      } catch {
+        if (active) setLikeError('Could not load the video like status.');
+      } finally {
+        if (active) setLikeLoading(false);
       }
     };
 
     fetchVideo();
-  }, [videoId]);
+    fetchLikeState();
+    return () => {
+      active = false;
+    };
+  }, [videoId, user?.id]);
+
+  // Autoplay en obrir el vídeo: primer amb so; si el navegador ho bloqueja, en silenci.
+  useEffect(() => {
+    const player = videoRef.current;
+    if (!player || loading || error) return;
+
+    const tryPlay = () => {
+      try {
+        return Promise.resolve(player.play());
+      } catch (playError) {
+        return Promise.reject(playError);
+      }
+    };
+
+    tryPlay().catch(() => {
+      player.muted = true;
+      tryPlay().catch(() => {
+        // El navegador no permet l'autoplay: l'usuari pot fer play manualment.
+      });
+    });
+  }, [video, loading, error]);
 
   const goHome = () => {
     window.history.pushState({}, '', '/');
@@ -86,10 +154,27 @@ export default function VideoPage({ videoId, user, onLoginClick, darkMode, onTog
 
   const recommendations = videos.filter((candidate) => String(candidate.id) !== videoId).slice(0, 20);
 
-  const toggleLike = () => {
-    const nextLiked = !liked;
-    setLiked(nextLiked);
-    setLikeCount((currentCount) => Math.max(0, currentCount + (nextLiked ? 1 : -1)));
+  const toggleLike = async () => {
+    if (!user) {
+      onLoginClick?.();
+      return;
+    }
+    if (likeLoading || likeUpdating) return;
+
+    setLikeUpdating(true);
+    setLikeError('');
+    try {
+      const likeUrl = `${getEnv().API_BASE_URL}/videos/${videoId}/like`;
+      const response = liked
+        ? await axios.delete<VideoLikeState>(likeUrl, { withCredentials: true })
+        : await axios.put<VideoLikeState>(likeUrl, null, { withCredentials: true });
+      setLiked(response.data.likedByCurrentUser);
+      setLikeCount(response.data.likeCount);
+    } catch {
+      setLikeError('Could not update the video like.');
+    } finally {
+      setLikeUpdating(false);
+    }
   };
 
   return (
@@ -100,9 +185,28 @@ export default function VideoPage({ videoId, user, onLoginClick, darkMode, onTog
         darkMode={darkMode}
         onToggleTheme={onToggleTheme}
         onSearch={onSearch}
+        onProfileClick={onProfileClick}
       />
       <main className="video-page">
         <button type="button" className="video-page-back" onClick={goHome}>
+          {/* Fletxa cap a l'esquerra, només decorativa */}
+          <svg
+            className="video-page-back-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            focusable="false"
+            data-testid="back-arrow-icon"
+          >
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
+          </svg>
           Back to videos
         </button>
 
@@ -113,8 +217,11 @@ export default function VideoPage({ videoId, user, onLoginClick, darkMode, onTog
           <div className="video-watch-layout">
             <article className="video-main-column">
               <video
+                ref={videoRef}
                 className="video-player"
                 controls
+                autoPlay
+                playsInline
                 poster={video.thumbnail ? resolveMediaUrl(video.thumbnail) : undefined}
                 src={resolveMediaUrl(video.videoUrl)}
               >
@@ -128,6 +235,7 @@ export default function VideoPage({ videoId, user, onLoginClick, darkMode, onTog
                     type="button"
                     className={`like-button${liked ? ' like-button--active' : ''}`}
                     onClick={toggleLike}
+                    disabled={likeLoading || likeUpdating}
                     aria-label={liked ? 'Unlike video' : 'Like video'}
                     aria-pressed={liked}
                   >
@@ -138,6 +246,11 @@ export default function VideoPage({ videoId, user, onLoginClick, darkMode, onTog
                   </button>
                 </div>
               </div>
+              {likeError && (
+                <p className="video-like-error" role="alert">
+                  {likeError}
+                </p>
+              )}
               {video.channelName && <p className="video-page-channel">{video.channelName}</p>}
               <details className="video-description">
                 <summary>
@@ -146,6 +259,7 @@ export default function VideoPage({ videoId, user, onLoginClick, darkMode, onTog
                 </summary>
                 <p>{video.description || 'No description available.'}</p>
               </details>
+              <CommentSection videoId={videoId} user={user} onLoginClick={onLoginClick} />
             </article>
 
             <aside className="video-recommendations" aria-label="Recommended videos">
