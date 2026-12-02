@@ -44,7 +44,7 @@ const normalizeVideos = (data: (string | ApiVideo)[]): Video[] => {
  * Hook personalitzat per obtenir i filtrar vídeos.
  * Permet carregar tots els vídeos per defecte o buscar-ne mitjançant una consulta de text.
  */
-export function useAllVideos() {
+export function useAllVideos(enabled = true) {
   const [value, setValue] = useState<Video[]>([]);
   const [message, setMessage] = useState<string>('Loading...');
   const [loading, setLoading] = useState<LoadingState>('idle');
@@ -103,8 +103,9 @@ export function useAllVideos() {
 
   // Càrrega inicial de vídeos en muntar el component
   useEffect(() => {
+    if (!enabled) return;
     fetchVideos();
-  }, [fetchVideos]);
+  }, [enabled, fetchVideos]);
 
   return {
     value,

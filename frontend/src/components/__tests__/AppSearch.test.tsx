@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import App from '../../App';
 import { saveProfile } from '../../utils/profileStorage';
@@ -17,6 +17,9 @@ const mockGet = (searchResults: unknown[]) => {
   jest.mocked(axios.get).mockImplementation((url: string) => {
     if (url.endsWith('/users/me')) {
       return Promise.reject(new Error('Unauthorized'));
+    }
+    if (url.endsWith('/startup/status')) {
+      return Promise.resolve({ status: 200, data: { ready: true } });
     }
     if (url.includes('/videos/search/')) {
       return Promise.resolve({ status: 200, data: searchResults });
@@ -47,6 +50,9 @@ describe('App search results', () => {
     const savedProfile = { name: 'Custom Name', lastname: 'Custom Surname' };
     saveProfile(oauthUser.id, savedProfile);
     jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/startup/status')) {
+        return Promise.resolve({ status: 200, data: { ready: true } });
+      }
       if (url.endsWith('/users/me')) return Promise.resolve({ status: 200, data: oauthUser });
       return Promise.resolve({ status: 200, data: [] });
     });
@@ -76,6 +82,9 @@ describe('App search results', () => {
       email: 'user@example.com',
     };
     jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/startup/status')) {
+        return Promise.resolve({ status: 200, data: { ready: true } });
+      }
       if (url.endsWith('/users/me')) return Promise.resolve({ status: 200, data: user });
       return Promise.resolve({ status: 200, data: [] });
     });
@@ -104,6 +113,36 @@ describe('App search results', () => {
     expect(screen.queryByText('Primer vídeo')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Videos Grid' })).not.toBeInTheDocument();
     expect(axios.get).toHaveBeenCalledWith(expect.stringMatching(/\/videos\/search\/zzzz$/));
+  });
+
+  it('keeps the loading page visible until startup is ready, then loads videos', async () => {
+    jest.useFakeTimers();
+    let statusChecks = 0;
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/startup/status')) {
+        statusChecks += 1;
+        return Promise.resolve({ status: 200, data: { ready: statusChecks > 1 } });
+      }
+      if (url.endsWith('/users/me')) return Promise.reject(new Error('Unauthorized'));
+      return Promise.resolve({ status: 200, data: mockVideos });
+    });
+
+    try {
+      render(<App />);
+      expect(screen.getByRole('status')).toHaveAccessibleName('Loading your videos');
+      expect(axios.get).not.toHaveBeenCalledWith(expect.stringMatching(/\/videos$/));
+
+      await act(async () => {
+        await Promise.resolve();
+        await jest.advanceTimersByTimeAsync(200);
+      });
+
+      expect(screen.getByText('Primer vídeo')).toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(statusChecks).toBe(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('keeps showing the video grid when the search returns videos', async () => {
