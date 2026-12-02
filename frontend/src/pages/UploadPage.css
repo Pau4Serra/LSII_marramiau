@@ -122,8 +122,14 @@
   color: #d93025;
 }
 
-.upload-submit-button {
+.upload-submit-button,
+.upload-submit-error {
   grid-column: 1 / -1;
+}
+
+.upload-login-message {
+  margin: 0 0 20px;
+  color: var(--muted-text);
 }
 
 .upload-submit-button {
@@ -135,6 +141,10 @@
   color: #fff;
   font: inherit;
   font-weight: 600;
+}
+
+.upload-submit-button:not(:disabled) {
+  cursor: pointer;
 }
 
 .upload-submit-button:disabled {
@@ -157,6 +167,7 @@
   }
 
   .upload-error,
+  .upload-submit-error,
   .upload-submit-button {
     grid-column: 1;
   }

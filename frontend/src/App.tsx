@@ -151,6 +151,12 @@ function App() {
     setPath(videoPath);
   };
 
+  const handleVideoUploaded = () => {
+    // Refresca el llistat de la portada perquè el vídeo nou aparegui a ProTube
+    searchVideos();
+    handleProfileClick();
+  };
+
   const handleProfileUpdate = (updatedUser: User) => setCurrentUser(updatedUser);
 
   const handleLogout = () => {
@@ -171,7 +177,6 @@ function App() {
       {path === '/profile' ? (
         <ProfilePage
           user={currentUser}
-          videos={videos}
           onProfileUpdate={handleProfileUpdate}
           onLoginClick={handleLoginClick}
           darkMode={darkMode}
@@ -181,6 +186,7 @@ function App() {
           onLogout={handleLogout}
           onVideoClick={handleVideoClick}
           onUploadClick={handleUploadClick}
+          onVideosChanged={() => searchVideos()}
         />
       ) : path === '/upload' ? (
         <UploadPage
@@ -190,6 +196,7 @@ function App() {
           onSearch={handleSearch}
           darkMode={darkMode}
           onToggleTheme={toggleTheme}
+          onUploaded={handleVideoUploaded}
         />
       ) : videoMatch ? (
         <VideoPage
@@ -200,6 +207,7 @@ function App() {
           onToggleTheme={toggleTheme}
           onSearch={handleSearch}
           onProfileClick={handleProfileClick}
+          onVideosChanged={() => searchVideos()}
         />
       ) : (
         <HomePage

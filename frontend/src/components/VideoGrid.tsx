@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { ReactNode, useState, useEffect } from 'react';
 import { Video } from '../types/video';
 import VideoCard from './VideoCard';
 import Pagination from './Pagination';
@@ -12,6 +12,7 @@ export interface VideoGridProps {
   onPageChange?: (page: number) => void;
   onVideoClick?: (video: Video) => void;
   loading?: boolean;
+  renderActions?: (video: Video) => ReactNode;
 }
 
 export const VideoGrid = ({
@@ -21,6 +22,7 @@ export const VideoGrid = ({
   currentPage: controlledPage,
   onPageChange,
   onVideoClick,
+  renderActions,
 }: VideoGridProps) => {
   const [internalPage, setInternalPage] = useState(1);
   const isControlled = controlledPage !== undefined;
@@ -54,7 +56,9 @@ export const VideoGrid = ({
     <section className="video-grid-container" aria-label="Videos Grid">
       <div className="video-grid">
         {hasVideos
-          ? paginatedVideos.map((video) => <VideoCard key={video.id} video={video} onClick={onVideoClick} />)
+          ? paginatedVideos.map((video) => (
+              <VideoCard key={video.id} video={video} onClick={onVideoClick} actions={renderActions?.(video)} />
+            ))
           : Array.from({ length: placeholderCount }).map((_, index) => <VideoCard key={`placeholder-${index}`} />)}
       </div>
       {hasVideos && totalPages > 1 && (
