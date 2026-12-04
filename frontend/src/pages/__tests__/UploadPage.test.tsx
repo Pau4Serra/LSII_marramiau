@@ -130,6 +130,7 @@ describe('UploadPage', () => {
     const thumbnail = formData.get('thumbnail') as File;
     expect(file.name).toBe('sample.mp4');
     expect(file.type).toBe('video/mp4');
+    expect(thumbnail.name).toBe('thumbnail.webp');
     expect(thumbnail.type).toBe('image/webp');
     const metadata = formData.get('metadata') as Blob;
     expect(metadata.type).toBe('application/json');
@@ -144,6 +145,41 @@ describe('UploadPage', () => {
       duration: 84,
       meta: { description: 'Video details', categories: [], tags: [] },
     });
+  });
+
+  it('lets the user replace the default thumbnail with a WEBP image', async () => {
+    const uploaded = { id: 'new-video', title: 'A new video', channelName: 'Taylor' };
+    mockedPost.mockResolvedValueOnce({ data: uploaded });
+    const media = mockReadableVideo();
+    const inputClick = jest.spyOn(HTMLInputElement.prototype, 'click');
+    render(<UploadPage {...props} />);
+
+    fillAndSelectVideo();
+    if (!media.video) throw new Error('Expected a video metadata element');
+    fireEvent.loadedMetadata(media.video);
+    fireEvent.loadedData(media.video);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a WEBP thumbnail' }));
+    expect(inputClick).toHaveBeenCalled();
+    const thumbnailFile = new File(['custom-thumbnail'], 'custom.webp', { type: 'image/webp' });
+    fireEvent.change(document.getElementById('upload-thumbnail-file') as HTMLInputElement, {
+      target: { files: [thumbnailFile] },
+    });
+
+    expect(screen.getByRole('img', { name: 'Video thumbnail preview' })).toHaveAttribute('src', 'blob:video-preview');
+    fireEvent.submit(screen.getByRole('button', { name: 'Upload video' }).closest('form') as HTMLFormElement);
+
+    await waitFor(() => expect(props.onUploaded).toHaveBeenCalledWith(uploaded));
+    const formData = mockedPost.mock.calls[0][1] as FormData;
+    const thumbnail = formData.get('thumbnail') as File;
+    expect(thumbnail.name).toBe('custom.webp');
+    expect(thumbnail.type).toBe('image/webp');
+    const thumbnailText = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.readAsText(thumbnail);
+    });
+    expect(thumbnailText).toBe('custom-thumbnail');
   });
 
   it('shows an error and lets the user retry when the upload fails', async () => {
