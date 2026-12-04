@@ -53,6 +53,10 @@ public class Video {
     @Column(nullable = false)
     private Long viewCount = 0L;
 
+    @Column(nullable = false, updatable = false,
+            columnDefinition = "timestamp(6) with time zone default current_timestamp")
+    private Instant viewTrackingStartedAt = Instant.now();
+
     @Column(nullable = false)
     private Integer likeCount = 0;
 

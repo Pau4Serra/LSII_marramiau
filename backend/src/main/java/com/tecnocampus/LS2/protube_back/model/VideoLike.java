@@ -4,13 +4,15 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Getter
 @Setter
 @Table(name = "video_like", uniqueConstraints = @UniqueConstraint(
-        name = "uk_video_like_video_user", columnNames = {"video_id", "user_id"}))
+        name = "uk_video_like_video_user", columnNames = {"video_id", "user_id"}),
+        indexes = @Index(name = "idx_video_like_user_created", columnList = "user_id, created_at DESC, video_id DESC"))
 public class VideoLike {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -24,4 +26,14 @@ public class VideoLike {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    // Nullable only for likes predating the timestamp migration.
+    @Column(updatable = false)
+    private Instant createdAt;
+
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) {
+            createdAt = Instant.now();
+        }
+    }
 }

@@ -7,7 +7,6 @@ import com.tecnocampus.LS2.protube_back.model.VideoStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
@@ -54,7 +53,7 @@ public interface VideoRepository extends JpaRepository<Video, UUID> {
             select v from VideoLike liked
             join liked.video v
             where liked.user.googleSubject = :subject and v.status = :status
-            order by v.uploadDate desc, v.id
+            order by liked.createdAt desc nulls last, v.id desc
             """)
     List<Video> findLikedVideosByGoogleSubject(String subject, VideoStatus status);
 
@@ -79,10 +78,4 @@ public interface VideoRepository extends JpaRepository<Video, UUID> {
         Long getCommentCount();
     }
 
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            update Video v set v.viewCount = v.viewCount + 1
-            where v.id = :videoId and v.status = :status
-            """)
-    int incrementViewCount(UUID videoId, VideoStatus status);
 }

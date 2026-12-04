@@ -223,13 +223,6 @@ public class VideoService {
     }
 
     @Transactional
-    public void recordView(UUID videoId) {
-        if (videoRepository.incrementViewCount(videoId, VideoStatus.ACTIVE) == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Active video not found");
-        }
-    }
-
-    @Transactional
     public PublicVideoResponseDTO updateMetadata(UUID videoId, String subject, UpdateVideoMetadataRequestDTO request) {
         Video video = videoRepository.findActiveVideoForUpdate(videoId, VideoStatus.ACTIVE)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Active video not found"));
@@ -258,7 +251,7 @@ public class VideoService {
         return media.isLocal() ? video.isLocalAvailable() : video.isOciAvailable();
     }
 
-    private PublicVideoResponseDTO mapToResponse(Video video) {
+    PublicVideoResponseDTO mapToResponse(Video video) {
         MediaStorageStrategy.UploadResponse urls = media.urls(video.getId());
         return new PublicVideoResponseDTO(
             video.getId(),

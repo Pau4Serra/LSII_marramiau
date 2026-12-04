@@ -5,9 +5,11 @@ import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.CreateVideoRequestD
 import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.UpdateVideoMetadataRequestDTO;
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.PublicVideoResponseDTO;
 import com.tecnocampus.LS2.protube_back.services.VideoService;
+import com.tecnocampus.LS2.protube_back.services.VideoViewService;
+import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.RecordViewRequestDTO;
+import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.RecordViewResponseDTO;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,6 +27,9 @@ public class VideosController {
     @Autowired
     VideoService videoService;
 
+    @Autowired
+    VideoViewService videoViewService;
+
     @GetMapping("")
     public ResponseEntity<List<PublicVideoResponseDTO>> getVideos(@RequestParam(required = false) CategoryCode category) {
         return ResponseEntity.ok(videoService.filterVideos(null, category));
@@ -41,9 +46,13 @@ public class VideosController {
     }
 
     @PostMapping("/{videoId}/views")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void recordView(@PathVariable UUID videoId) {
-        videoService.recordView(videoId);
+    public ResponseEntity<RecordViewResponseDTO> recordView(@PathVariable UUID videoId,
+                                            @Valid @RequestBody(required = false) RecordViewRequestDTO request,
+                                            @AuthenticationPrincipal OidcUser user) {
+        var result = videoViewService.record(videoId, request == null ? UUID.randomUUID() : request.playbackId(),
+                user == null ? null : user.getSubject());
+        // Keep the existing player working while newer clients adopt playback IDs.
+        return request == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(result);
     }
 
     @GetMapping("/search/{query}")
