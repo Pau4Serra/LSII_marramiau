@@ -3,6 +3,8 @@ package com.tecnocampus.LS2.protube_back.controller;
 import com.tecnocampus.LS2.protube_back.model.Comment;
 import com.tecnocampus.LS2.protube_back.model.User;
 import com.tecnocampus.LS2.protube_back.model.Category;
+import com.tecnocampus.LS2.protube_back.model.CategoryCode;
+import com.tecnocampus.LS2.protube_back.model.Tag;
 import com.tecnocampus.LS2.protube_back.model.Video;
 import com.tecnocampus.LS2.protube_back.model.VideoStatus;
 import com.tecnocampus.LS2.protube_back.persistance.CommentRepository;
@@ -28,6 +30,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.Mockito.mock;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -54,13 +57,13 @@ class VideoEngagementIntegrationTest {
         var other = saveUser("category-other");
         other.setName(owner.getName());
         var music = saveVideo(owner, "Guitar concert", VideoStatus.ACTIVE);
-        music.setCategories(new java.util.ArrayList<>(List.of(Category.MUSIC,
-                Category.EDUCATION)));
+        music.getCategories().addAll(List.of(new Category(CategoryCode.MUSIC),
+                new Category(CategoryCode.EDUCATION)));
         var removed = saveVideo(owner, "Removed guitar", VideoStatus.REMOVED);
-        removed.setCategories(List.of(Category.MUSIC));
+        removed.getCategories().add(new Category(CategoryCode.MUSIC));
         var unavailable = saveVideo(owner, "Unavailable guitar", VideoStatus.ACTIVE);
         unavailable.setOciAvailable(false);
-        unavailable.setCategories(List.of(Category.MUSIC));
+        unavailable.getCategories().add(new Category(CategoryCode.MUSIC));
         saveVideo(other, "Other owner's video", VideoStatus.ACTIVE);
         entityManager.flush();
         mvc.perform(get("/api/videos")).andExpect(status().isOk())
@@ -100,6 +103,46 @@ class VideoEngagementIntegrationTest {
         mvc.perform(patch(metadataUrl).session(session("category-owner"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"categories\":[]}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.categories.length()").value(0));
+    }
+
+    @Test
+    void searchesByAnyTagWithoutDuplicateVideosAndExcludesInactiveOrUnavailableVideos() throws Exception {
+        var owner = saveUser("tag-search-owner");
+        var both = saveVideo(owner, "Both tags", VideoStatus.ACTIVE);
+        both.getTags().addAll(List.of(new Tag("Blow"), new Tag("Pop"), new Tag("Blow")));
+        var pop = saveVideo(owner, "Only pop", VideoStatus.ACTIVE);
+        pop.getTags().add(new Tag("POP"));
+        var partial = saveVideo(owner, "Not an exact tag", VideoStatus.ACTIVE);
+        partial.getTags().add(new Tag("Pop Music"));
+        var removed = saveVideo(owner, "Removed", VideoStatus.REMOVED);
+        removed.getTags().add(new Tag("Pop"));
+        var pending = saveVideo(owner, "Pending", VideoStatus.PENDING);
+        pending.getTags().add(new Tag("Pop"));
+        var unavailable = saveVideo(owner, "Unavailable in OCI", VideoStatus.ACTIVE);
+        unavailable.setOciAvailable(false);
+        unavailable.setLocalAvailable(true);
+        unavailable.getTags().add(new Tag("Pop"));
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(get("/api/videos/by-tags").param("tags", " blow ", "pOp", "BLOW"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.containsInAnyOrder(
+                        both.getId().toString(), pop.getId().toString())));
+        mvc.perform(get("/api/videos/by-tags").param("tags", "Blow"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(both.getId().toString()));
+        mvc.perform(get("/api/videos/by-tags").param("tags", "unknown"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/videos/by-tags")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/videos/by-tags").param("tags", ""))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/videos/by-tags").param("tags", "Pop", " "))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/videos/by-tags").param("tags", "x".repeat(101)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -231,16 +274,19 @@ class VideoEngagementIntegrationTest {
         mvc.perform(patch(metadataUrl).session(ownerSession)
                         .contentType(MediaType.APPLICATION_JSON).content(changes))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.tags.length()").value(2));
+                .andExpect(jsonPath("$.tags.length()").value(3));
 
         entityManager.flush();
         entityManager.clear();
+        assertEquals(3L,
+                entityManager.createQuery("select count(t) from Tag t", Long.class).getSingleResult());
         mvc.perform(get(videoUrl)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Updated title"))
                 .andExpect(jsonPath("$.description").value("New description"))
                 .andExpect(jsonPath("$.categories[0]").value("MUSIC"))
                 .andExpect(jsonPath("$.tags[0]").value("concert"))
-                .andExpect(jsonPath("$.tags[1]").value("live"))
+                 .andExpect(jsonPath("$.tags[1]").value("live"))
+                 .andExpect(jsonPath("$.tags[2]").value("live"))
                 .andExpect(jsonPath("$.likeCount").value(5));
         mvc.perform(patch(metadataUrl).session(ownerSession)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"tags\":[],\"description\":\"\"}"))
@@ -249,6 +295,10 @@ class VideoEngagementIntegrationTest {
                 .andExpect(jsonPath("$.description").value(""))
                 .andExpect(jsonPath("$.title").value("Updated title"))
                 .andExpect(jsonPath("$.categories[0]").value("MUSIC"));
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(0L,
+                entityManager.createQuery("select count(t) from Tag t", Long.class).getSingleResult());
     }
 
     private Video saveVideo(User owner, String title, VideoStatus status) {

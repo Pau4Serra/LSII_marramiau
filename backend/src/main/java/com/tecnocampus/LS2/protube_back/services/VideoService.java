@@ -19,9 +19,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -79,6 +78,14 @@ public class VideoService {
         } catch (IllegalArgumentException error) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid category", error);
         }
+        if (request.meta().tags() != null) {
+            for (String tag : request.meta().tags()) {
+                if (tag == null || tag.isBlank() || tag.strip().length() > 100) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid tag");
+                }
+                video.getTags().add(new Tag(tag.strip()));
+            }
+        }
         media.upload(video.getId(), file, thumbnail);
         video.setLocalAvailable(media.isLocal());
         video.setOciAvailable(!media.isLocal());
@@ -115,10 +122,22 @@ public class VideoService {
     }
 
     @Transactional(readOnly = true)
-    public List<PublicVideoResponseDTO> filterVideos(String query, Category category) {
+    public List<PublicVideoResponseDTO> filterVideos(String query, CategoryCode category) {
         if (category == null) return findVideosByName(query);
         return videoRepository.findByCategoryAndTitle(category, query == null ? "" : query.trim(), VideoStatus.ACTIVE)
                 .stream().filter(this::isAvailable).map(this::mapToResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicVideoResponseDTO> findVideosByTags(List<String> tags) {
+        if (tags == null || tags.isEmpty() || tags.stream().anyMatch(
+                tag -> tag == null || tag.isBlank() || tag.strip().length() > 100)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least one valid tag is required");
+        }
+        List<String> normalized = tags.stream().map(String::strip)
+                .map(tag -> tag.toLowerCase(Locale.ROOT)).distinct().toList();
+        return videoRepository.findByAnyTag(normalized, VideoStatus.ACTIVE).stream()
+                .filter(this::isAvailable).map(this::mapToResponse).toList();
     }
 
     @Transactional(readOnly = true)
@@ -225,11 +244,12 @@ public class VideoService {
             video.setDescription(request.description());
         }
         if (request.categories() != null) {
-            video.setCategories(new ArrayList<>(new LinkedHashSet<>(request.categories())));
+            video.getCategories().clear();
+            request.categories().stream().distinct().map(Category::new).forEach(video.getCategories()::add);
         }
         if (request.tags() != null) {
-            video.getTagLabels().clear();
-            request.tags().stream().map(String::strip).forEach(video.getTagLabels()::add);
+            video.getTags().clear();
+            request.tags().stream().map(String::strip).map(Tag::new).forEach(video.getTags()::add);
         }
         return mapToResponse(video);
     }
@@ -249,10 +269,10 @@ public class VideoService {
             video.getChannel().getName(),
             video.getViewCount(),
             video.getLikeCount(),
-            video.getCategories(),
+            video.getCategories().stream().map(Category::getId).toList(),
             video.getUploadDate(),
             urls.videoUrl(),
-            video.getTagLabels().stream().sorted().toList()
+            video.getTags().stream().map(Tag::getLabel).sorted().toList()
         );
     }
 }

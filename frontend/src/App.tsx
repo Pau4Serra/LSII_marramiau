@@ -219,7 +219,7 @@ function App() {
         <main className="startup-loading" role="status" aria-label="Loading your videos">
           <div className="startup-loading__spinner" aria-hidden="true" />
           <p>
-            Loading your videos
+            Loading your videos, this may take a while
             <span className="startup-loading__dot" aria-hidden="true">
               .
             </span>

@@ -280,7 +280,7 @@ export default function ProfilePage({
                 </button>
               </div>
               {ownVideosLoading ? (
-                <p role="status">Loading your videos...</p>
+                <p role="status">Loading your videos, this may take a while...</p>
               ) : ownVideosError ? (
                 <p role="alert">{ownVideosError}</p>
               ) : ownVideos.length ? (

@@ -1,46 +1,44 @@
 package com.tecnocampus.LS2.protube_back.model;
 
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.EqualsAndHashCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Objects;
 
-public enum Category {
-    MUSIC("Music"),
-    SPORTS("Sports"),
-    GAMING("Gaming"),
-    NEWS("News"),
-    EDUCATION("Education"),
-    ENTERTAINMENT("Entertainment"),
-    TECHNOLOGY("Technology"),
-    TRAVEL("Travel"),
-    FOOD("Food"),
-    FASHION("Fashion"),
-    COMEDY("Comedy"),
-    FILM_AND_ANIMATION("Film & Animation"),
-    HOWTO_AND_STYLE("Howto & Style"),
-    PEOPLE_AND_BLOGS("People & Blogs"),
-    SCIENCE_AND_TECHNOLOGY("Science & Technology"),
-    OTHER("Other");
-
+/** Shared catalog entry identified by its stable API code. */
+@Entity
+@Table(name = "category")
+@Getter
+@NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+public class Category {
     private static final Logger LOG = LoggerFactory.getLogger(Category.class);
 
-    private final String metadataName;
+    @Id
+    @Enumerated(EnumType.STRING)
+    @Column(length = 255)
+    @EqualsAndHashCode.Include
+    private CategoryCode id;
 
-    Category(String metadataName) {
-        this.metadataName = metadataName;
-    }
+    @Column(nullable = false, unique = true)
+    private String label;
 
-    public String getLabel() {
-        return metadataName;
+    public Category(CategoryCode category) {
+        this.id = Objects.requireNonNull(category, "Category code is required");
+        this.label = category.getLabel();
     }
 
     public static Category fromRequest(String value) {
         if (value != null) {
-            for (Category category : values()) {
-                if (category.name().equalsIgnoreCase(value.strip())
-                        || category.metadataName.equalsIgnoreCase(value.strip())) {
-                    return category;
+            String normalized = value.strip();
+            for (CategoryCode code : CategoryCode.values()) {
+                if (code.name().equalsIgnoreCase(normalized) || code.getLabel().equalsIgnoreCase(normalized)) {
+                    return new Category(code);
                 }
             }
         }
@@ -48,27 +46,16 @@ public enum Category {
     }
 
     public static Category fromMetadata(String value) {
-        if (value != null) {
-            String normalizedValue = value.strip();
-            for (Category category : values()) {
-                if (category.metadataName.equalsIgnoreCase(normalizedValue) || category.name().equalsIgnoreCase(normalizedValue)) {
-                    return category;
-                }
-            }
+        try {
+            return fromRequest(value);
+        } catch (IllegalArgumentException error) {
+            LOG.warn("Unknown video metadata category '{}'; using OTHER", value);
+            return new Category(CategoryCode.OTHER);
         }
-
-        LOG.warn("Unknown video metadata category '{}'; using OTHER", value);
-        return OTHER;
     }
 
     public static List<Category> fromMetadataList(List<String> values) {
-        if (values == null) {
-            return List.of();
-        }
-
-        return values.stream()
-                .map(Category::fromMetadata)
-                .distinct()
-                .toList();
+        if (values == null) return List.of();
+        return values.stream().map(Category::fromMetadata).distinct().toList();
     }
 }
