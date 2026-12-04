@@ -6,6 +6,12 @@ import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.UserResponseDTO;
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.VideoAnalyticsResponseDTO;
 import com.tecnocampus.LS2.protube_back.services.UserService;
 import com.tecnocampus.LS2.protube_back.services.VideoService;
+import com.tecnocampus.LS2.protube_back.services.WatchHistoryService;
+import com.tecnocampus.LS2.protube_back.services.VideoAnalyticsService;
+import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.WatchHistoryResponseDTO;
+import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.VideoViewsResponseDTO;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -23,6 +29,28 @@ public class UserController {
 
     @Autowired
     VideoService videoService;
+
+    @Autowired
+    WatchHistoryService watchHistoryService;
+
+    @Autowired
+    VideoAnalyticsService videoAnalyticsService;
+
+    @GetMapping("/me/history")
+    public WatchHistoryResponseDTO getHistory(@AuthenticationPrincipal OidcUser user,
+                                              @RequestParam(defaultValue = "0") int page,
+                                              @RequestParam(defaultValue = "20") int size) {
+        return watchHistoryService.get(user.getSubject(), page, size);
+    }
+
+    @GetMapping("/me/video-analytics/{videoId}/views")
+    public VideoViewsResponseDTO getVideoViews(@AuthenticationPrincipal OidcUser user,
+            @PathVariable UUID videoId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "Europe/Madrid") String timezone) {
+        return videoAnalyticsService.get(videoId, user.getSubject(), from, to, timezone);
+    }
 
     @GetMapping("/me")
     public UserResponseDTO getMe(@AuthenticationPrincipal OidcUser oidcUser) {

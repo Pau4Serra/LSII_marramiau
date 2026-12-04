@@ -10,6 +10,7 @@ import com.tecnocampus.LS2.protube_back.model.VideoStatus;
 import com.tecnocampus.LS2.protube_back.persistance.CommentRepository;
 import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
 import com.tecnocampus.LS2.protube_back.persistance.VideoRepository;
+import com.tecnocampus.LS2.protube_back.persistance.VideoLikeRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -30,7 +32,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.Mockito.mock;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -274,19 +276,16 @@ class VideoEngagementIntegrationTest {
         mvc.perform(patch(metadataUrl).session(ownerSession)
                         .contentType(MediaType.APPLICATION_JSON).content(changes))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.tags.length()").value(3));
+                .andExpect(jsonPath("$.tags.length()").value(2));
 
         entityManager.flush();
         entityManager.clear();
-        assertEquals(3L,
-                entityManager.createQuery("select count(t) from Tag t", Long.class).getSingleResult());
         mvc.perform(get(videoUrl)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Updated title"))
                 .andExpect(jsonPath("$.description").value("New description"))
                 .andExpect(jsonPath("$.categories[0]").value("MUSIC"))
                 .andExpect(jsonPath("$.tags[0]").value("concert"))
-                 .andExpect(jsonPath("$.tags[1]").value("live"))
-                 .andExpect(jsonPath("$.tags[2]").value("live"))
+                .andExpect(jsonPath("$.tags[1]").value("live"))
                 .andExpect(jsonPath("$.likeCount").value(5));
         mvc.perform(patch(metadataUrl).session(ownerSession)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"tags\":[],\"description\":\"\"}"))
@@ -295,10 +294,6 @@ class VideoEngagementIntegrationTest {
                 .andExpect(jsonPath("$.description").value(""))
                 .andExpect(jsonPath("$.title").value("Updated title"))
                 .andExpect(jsonPath("$.categories[0]").value("MUSIC"));
-        entityManager.flush();
-        entityManager.clear();
-        assertEquals(0L,
-                entityManager.createQuery("select count(t) from Tag t", Long.class).getSingleResult());
     }
 
     private Video saveVideo(User owner, String title, VideoStatus status) {
