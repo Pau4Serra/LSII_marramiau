@@ -302,14 +302,21 @@ export default function ProfilePage({
 
             <hr className="profile-divider" />
 
-            <section className="profile-videos" aria-labelledby="liked-videos-heading">
+            <section className="profile-videos profile-liked-videos" aria-labelledby="liked-videos-heading">
               <h2 id="liked-videos-heading">Liked videos</h2>
               {likedVideosLoading ? (
                 <p role="status">Loading liked videos...</p>
               ) : likedVideosError ? (
                 <p role="alert">{likedVideosError}</p>
               ) : likedVideos.length ? (
-                <VideoGrid videos={likedVideos} onVideoClick={onVideoClick} />
+                <div
+                  className="profile-liked-videos-scroll"
+                  role="region"
+                  aria-label="Liked videos carousel"
+                  tabIndex={0}
+                >
+                  <VideoGrid videos={likedVideos} onVideoClick={onVideoClick} />
+                </div>
               ) : (
                 <p className="profile-empty-state">You haven’t liked any videos yet.</p>
               )}

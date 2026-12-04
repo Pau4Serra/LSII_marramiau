@@ -101,6 +101,21 @@
   color: var(--muted-text);
 }
 
+.profile-liked-videos-scroll {
+  overflow-x: auto;
+}
+
+.profile-liked-videos-scroll .video-grid-container {
+  max-width: none;
+  padding: 16px 0 24px;
+}
+
+.profile-liked-videos-scroll .video-grid {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(240px, 300px);
+}
+
 .profile-logout-button {
   margin-top: 30px;
   background: var(--control-background);
