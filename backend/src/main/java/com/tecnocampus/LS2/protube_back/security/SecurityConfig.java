@@ -52,6 +52,7 @@ public class SecurityConfig {
                         "/media/**",
                         "/protube-logo-no-bg.png",
                         "/api/videos",
+                        "/api/videos/by-tags",
                         "/api/categories",
                         "/api/startup/status",
                         "/api/videos/search/{query}",

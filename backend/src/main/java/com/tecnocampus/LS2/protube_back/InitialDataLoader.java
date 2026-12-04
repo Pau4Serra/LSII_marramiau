@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.tecnocampus.LS2.protube_back.model.*;
 import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
 import com.tecnocampus.LS2.protube_back.persistance.VideoRepository;
+import com.tecnocampus.LS2.protube_back.persistance.CategoryRepository;
 import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
 import com.tecnocampus.LS2.protube_back.services.media.OciMediaClientService;
 import com.tecnocampus.LS2.protube_back.services.media.MediaReconciler;
@@ -34,6 +35,7 @@ public class InitialDataLoader implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(InitialDataLoader.class);
     private final VideoRepository videos;
     private final UserRepository users;
+    private final CategoryRepository categories;
     private final ObjectMapper mapper;
     private final LocalMediaStorage local;
     private final OciMediaClientService oci;
@@ -41,13 +43,14 @@ public class InitialDataLoader implements ApplicationRunner {
 
     public InitialDataLoader(VideoRepository videos, UserRepository users, ObjectMapper mapper,
                              LocalMediaStorage local,
-                             OciMediaClientService oci, MediaReconciler reconciler) {
+                             OciMediaClientService oci, MediaReconciler reconciler, CategoryRepository categories) {
         this.videos = videos;
         this.users = users;
         this.mapper = mapper;
         this.local = local;
         this.oci = oci;
         this.reconciler = reconciler;
+        this.categories = categories;
     }
 
     // Spring invokes this method once at startup, after the schema is ready.
@@ -55,6 +58,10 @@ public class InitialDataLoader implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) throws IOException {
+        for (CategoryCode code : CategoryCode.values()) {
+            if (!categories.existsById(code)) categories.save(new Category(code));
+        }
+        categories.flush();
         if (!local.hasCatalog()) {
             LOG.info("Initial catalog not imported: original/upload directories are not configured");
             reconciler.reconcile(videos.findAll(), Set.of());
@@ -156,6 +163,12 @@ public class InitialDataLoader implements ApplicationRunner {
             categories.add(category.asText());
         }
         video.setCategories(Category.fromMetadataList(categories));
+        for (JsonNode tag : array(meta, "tags")) {
+            if (!tag.isTextual() || tag.asText().isBlank() || tag.asText().strip().length() > 100) {
+                throw new IllegalArgumentException("Invalid tag");
+            }
+            video.getTags().add(new Tag(tag.asText().strip()));
+        }
 
         String channelName = text(meta, "channel", 255);
         String channelId = UUID.nameUUIDFromBytes(channelName.getBytes(StandardCharsets.UTF_8)).toString();
