@@ -30,7 +30,10 @@ describe('ProfilePage liked videos', () => {
     jest.mocked(axios.get).mockImplementation((url: string) =>
       Promise.resolve({
         data: url.endsWith('/liked-videos')
-          ? [{ id: 'liked-video', title: 'A liked video', channelName: 'Creator' }]
+          ? [
+              { id: 'liked-video', title: 'A liked video', channelName: 'Creator' },
+              { id: 'another-liked-video', title: 'Another liked video', channelName: 'Creator' },
+            ]
           : [],
       })
     );
@@ -39,6 +42,9 @@ describe('ProfilePage liked videos', () => {
 
     expect(await screen.findByText('A liked video')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Liked videos' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Liked videos carousel' })).toContainElement(
+      screen.getByText('Another liked video')
+    );
     expect(axios.get).toHaveBeenCalledWith(
       'other/users/me/liked-videos',
       expect.objectContaining({ withCredentials: true })
