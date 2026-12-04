@@ -23,7 +23,7 @@ class VideoLikeDateMigrationTest {
         jdbc.update("insert into video values (?)", video);
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/V5__create_video_likes.sql")).execute(source);
         jdbc.update("insert into video_like (id, video_id, user_id) values (?, ?, ?)", like, video, user);
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V9__add_video_like_created_at.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V10__add_video_like_created_at.sql")).execute(source);
         assertEquals(1, jdbc.queryForObject("select count(*) from video_like", Long.class));
         assertEquals(video, jdbc.queryForObject("select video_id from video_like where id = ?", UUID.class, like));
         assertEquals(user, jdbc.queryForObject("select user_id from video_like where id = ?", UUID.class, like));
