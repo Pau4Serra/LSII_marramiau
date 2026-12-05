@@ -108,15 +108,13 @@ prova de migració utilitza H2 en mode PostgreSQL; s'ha de validar també sobre
 PostgreSQL abans del desplegament.
 
 Aquesta entrega només modifica el backend. La pantalla d'historial, els gràfics,
-l'enviament de `playbackId`/credencials i el contracte Swagger mantingut a
-`frontend/src/pages/openApi.ts` queden per a la integració del frontend.
+l'enviament de `playbackId`/credencials queden per a la integració del frontend.
+El contracte Swagger mantingut a `frontend/src/pages/openApi.ts` ja documenta
+l'historial, l'analítica diària i els dos comportaments de registre de visites.
 
 Verificació d'aquesta entrega: `mvn -o clean verify -Pcoverage`, 127 proves
 passades i 2 omeses perquè Windows no permet crear symlinks. Cobertura global:
 97,96% de línies i 81,91% de branques; els tres serveis nous tenen 100% de línies.
 
-El test `frontend/src/pages/openApi.test.ts` que compara les rutes dels
-controladors amb Swagger falla fins a actualitzar la documentació del frontend:
-hi falten els dos GET nous i també `/api/startup/status`, que ja existia abans
-d'aquesta entrega. Els altres tres tests d'aquest fitxer passen. No s'ha modificat
-cap fitxer del frontend per mantenir l'abast acordat.
+El test `frontend/src/pages/openApi.test.ts` compara totes les operacions dels
+controladors amb Swagger per detectar rutes absents o obsoletes.

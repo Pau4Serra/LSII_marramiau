@@ -92,7 +92,8 @@ public class InitialDataLoader implements ApplicationRunner {
                 Path mp4 = json.resolveSibling(stem + ".mp4");
                 Path webp = json.resolveSibling(stem + ".webp");
                 try {
-                    local.publishCatalog(video.getId(), mp4, webp);
+                    // Existing videos may have an owner-edited thumbnail; keep it on restart.
+                    local.publishCatalog(video.getId(), mp4, webp, stored != null);
                     video.setLocalAvailable(true);
                 } catch (IOException | RuntimeException error) {
                     video.setLocalAvailable(false);
