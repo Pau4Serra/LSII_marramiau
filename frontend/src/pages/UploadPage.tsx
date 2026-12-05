@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import Navbar from '../components/Navbar';
 import { User } from '../types/user';
@@ -44,16 +44,28 @@ export default function UploadPage({
   const [duration, setDuration] = useState<number | null>(null);
   const [thumbnailPreview, setThumbnailPreview] = useState('');
   const [thumbnailBlob, setThumbnailBlob] = useState<Blob | null>(null);
+  const [customThumbnail, setCustomThumbnail] = useState<{ file: File; preview: string } | null>(null);
   const [durationError, setDurationError] = useState('');
   const [fileError, setFileError] = useState('');
+  const [thumbnailError, setThumbnailError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const thumbnailInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!customThumbnail) {
+      return;
+    }
+
+    return () => URL.revokeObjectURL(customThumbnail.preview);
+  }, [customThumbnail]);
 
   useEffect(() => {
     if (!videoFile) {
       setDuration(null);
       setThumbnailPreview('');
       setThumbnailBlob(null);
+      setThumbnailError('');
       setDurationError('');
       return;
     }
@@ -87,7 +99,7 @@ export default function UploadPage({
           (blob) => {
             const valid = blob !== null && blob.type === THUMBNAIL_TYPE;
             setThumbnailBlob(valid ? blob : null);
-            if (!valid) setFileError('Could not create a thumbnail for this video.');
+            setThumbnailError(valid ? '' : 'Could not create a thumbnail for this video.');
           },
           THUMBNAIL_TYPE,
           0.85
@@ -95,6 +107,7 @@ export default function UploadPage({
       } catch {
         setThumbnailPreview('');
         setThumbnailBlob(null);
+        setThumbnailError('Could not create a thumbnail for this video.');
       }
     };
     video.onerror = () => {
@@ -102,6 +115,7 @@ export default function UploadPage({
       setDurationError('Could not read the duration from this video.');
       setThumbnailPreview('');
       setThumbnailBlob(null);
+      setThumbnailError('Could not create a thumbnail for this video.');
     };
     video.src = objectUrl;
 
@@ -119,6 +133,9 @@ export default function UploadPage({
     setDurationError('');
     setUploadError('');
     setThumbnailBlob(null);
+    setThumbnailPreview('');
+    setCustomThumbnail(null);
+    setThumbnailError('');
     if (file && file.type !== ACCEPTED_VIDEO_TYPE) {
       setFileError('Only MP4 videos can be uploaded.');
       setVideoFile(null);
@@ -128,18 +145,32 @@ export default function UploadPage({
     setVideoFile(file);
   };
 
+  const handleThumbnailChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+    if (!file) return;
+    if (file.type !== THUMBNAIL_TYPE) {
+      setThumbnailError('Only WEBP images can be used as thumbnails.');
+      return;
+    }
+
+    setCustomThumbnail({ file, preview: URL.createObjectURL(file) });
+    setThumbnailError('');
+  };
+
+  const selectedThumbnail = customThumbnail?.file ?? thumbnailBlob;
   const canUpload =
     Boolean(user) &&
     Boolean(videoFile) &&
     duration !== null &&
-    thumbnailBlob !== null &&
+    selectedThumbnail !== null &&
     title.trim() !== '' &&
     description.trim() !== '' &&
     !uploading;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canUpload || !videoFile || !thumbnailBlob || duration === null) return;
+    if (!canUpload || !videoFile || !selectedThumbnail || duration === null) return;
 
     const metadata = {
       title: title.trim(),
@@ -154,7 +185,7 @@ export default function UploadPage({
     // La part "metadata" s'ha d'enviar com a JSON perquè Spring la pugui deserialitzar
     formData.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
     formData.append('file', videoFile, videoFile.name);
-    formData.append('thumbnail', thumbnailBlob, 'thumbnail.webp');
+    formData.append('thumbnail', selectedThumbnail, customThumbnail?.file.name ?? 'thumbnail.webp');
 
     setUploading(true);
     setUploadError('');
@@ -208,18 +239,46 @@ export default function UploadPage({
               required
             />
             <input type="hidden" name="duration" value={duration ?? ''} />
+            <input
+              ref={thumbnailInputRef}
+              id="upload-thumbnail-file"
+              name="thumbnailFile"
+              type="file"
+              accept={THUMBNAIL_TYPE}
+              onChange={handleThumbnailChange}
+              disabled={!videoFile || uploading}
+              hidden
+            />
 
             {videoFile && <p className="upload-selected-file">{videoFile.name}</p>}
-            {thumbnailPreview ? (
-              <img className="upload-thumbnail-preview" src={thumbnailPreview} alt="Video thumbnail preview" />
-            ) : (
-              <div className="upload-thumbnail-placeholder" role="img" aria-label="Video thumbnail preview">
-                {videoFile ? 'Preparing thumbnail preview…' : 'Thumbnail preview will appear here'}
-              </div>
-            )}
+            <button
+              type="button"
+              className="upload-thumbnail-picker"
+              onClick={() => thumbnailInputRef.current?.click()}
+              disabled={!videoFile || uploading}
+              aria-label="Choose a WEBP thumbnail"
+            >
+              {customThumbnail?.preview || thumbnailPreview ? (
+                <img
+                  className="upload-thumbnail-preview"
+                  src={customThumbnail?.preview || thumbnailPreview}
+                  alt="Video thumbnail preview"
+                />
+              ) : (
+                <span className="upload-thumbnail-placeholder" role="img" aria-label="Video thumbnail preview">
+                  {videoFile ? 'Preparing thumbnail preview…' : 'Thumbnail preview will appear here'}
+                </span>
+              )}
+            </button>
+            <p className="upload-thumbnail-hint">Click the thumbnail to choose an optional WEBP image.</p>
             {fileError && (
               <p className="upload-error" role="alert">
                 {fileError}
+              </p>
+            )}
+            {thumbnailError && (
+              <p className="upload-error" role="alert">
+                {thumbnailError}
               </p>
             )}
             {durationError && (
