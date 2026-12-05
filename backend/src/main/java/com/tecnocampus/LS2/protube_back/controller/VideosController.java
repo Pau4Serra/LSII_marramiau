@@ -88,6 +88,14 @@ public class VideosController {
         return ResponseEntity.ok().body("Video deleted successfully");
     }
 
+    @PatchMapping(value = "/{videoId}/thumbnail", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public PublicVideoResponseDTO updateThumbnail(
+            @PathVariable UUID videoId,
+            @RequestPart("thumbnail") MultipartFile thumbnail,
+            @AuthenticationPrincipal OidcUser user) {
+        return videoService.updateThumbnail(videoId, user == null ? null : user.getSubject(), thumbnail);
+    }
+
     @PatchMapping("/{videoId}/metadata")
     public PublicVideoResponseDTO updateMetadata(
             @PathVariable UUID videoId,

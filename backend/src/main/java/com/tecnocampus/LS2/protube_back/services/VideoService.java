@@ -242,8 +242,31 @@ public class VideoService {
         }
         if (request.tags() != null) {
             video.getTags().clear();
-            request.tags().stream().map(String::strip).map(Tag::new).forEach(video.getTags()::add);
+            request.tags().stream().map(String::strip).distinct().map(Tag::new).forEach(video.getTags()::add);
         }
+        return mapToResponse(video);
+    }
+
+    @Transactional
+    public PublicVideoResponseDTO updateThumbnail(UUID videoId, String subject, MultipartFile thumbnail) {
+        if (subject == null || subject.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login required");
+        }
+        Video video = videoRepository.findActiveVideoForUpdate(videoId, VideoStatus.ACTIVE)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Active video not found"));
+        if (!video.getChannel().getGoogleSubject().equals(subject)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the video owner can edit the thumbnail");
+        }
+        if (!isAvailable(video)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Video unavailable in the selected storage");
+        }
+        if (thumbnail == null || thumbnail.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thumbnail is required");
+        }
+        if (!"image/webp".equals(thumbnail.getContentType())) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Expected a WEBP thumbnail");
+        }
+        media.updateThumbnail(videoId, thumbnail);
         return mapToResponse(video);
     }
 

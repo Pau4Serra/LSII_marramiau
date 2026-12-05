@@ -62,6 +62,14 @@ export function getOpenApiSpec() {
     },
     servers: [{ url: getEnv().API_BASE_URL.replace(/\/api$/, '') || '/' }],
     paths: {
+      '/api/startup/status': {
+        get: {
+          tags: ['Estat'],
+          summary: 'Consulta si ha finalitzat la preparació del catàleg',
+          description: 'Resposta sense memòria cau. ready és false mentre s’importa el catàleg inicial.',
+          responses: { 200: response('Estat d’arrencada', ref('StartupStatus')) },
+        },
+      },
       '/api/categories': {
         get: {
           tags: ['Categories'],
@@ -133,6 +141,50 @@ export function getOpenApiSpec() {
           responses: {
             200: response('Vídeos propis', array(ref('Video'))),
             302: response('Sense sessió: redirecció al login OAuth2'),
+          },
+        },
+      },
+      '/api/users/me/history': {
+        get: {
+          tags: ['Usuaris'],
+          summary: 'Consulta l’historial de visualitzacions de la sessió actual',
+          description:
+            'Una entrada per vídeo, ordenada per l’última visualització. Només vídeos actius disponibles en el mode actual.',
+          security: session,
+          parameters: [
+            { name: 'page', in: 'query', schema: { type: 'integer', minimum: 0, maximum: 100000, default: 0 } },
+            { name: 'size', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } },
+          ],
+          responses: {
+            200: response('Historial paginat', ref('WatchHistory')),
+            302: response('Sense sessió: redirecció al login OAuth2'),
+            400: response('Pàgina o mida invàlides'),
+          },
+        },
+      },
+      '/api/users/me/video-analytics/{videoId}/views': {
+        parameters: [parameter('videoId')],
+        get: {
+          tags: ['Usuaris'],
+          summary: 'Consulta les visualitzacions diàries d’un vídeo propi',
+          description:
+            'Rang d’1 a 366 dies: from inclòs, to exclòs. Dies sense visualitzacions retornen zero. No reconstrueix l’històric anterior a trackingStartedAt.',
+          security: session,
+          parameters: [
+            { name: 'from', in: 'query', required: true, schema: { ...string, format: 'date' } },
+            { name: 'to', in: 'query', required: true, schema: { ...string, format: 'date' } },
+            {
+              name: 'timezone',
+              in: 'query',
+              schema: { ...string, default: 'Europe/Madrid' },
+              description: 'Zona horària IANA o UTC.',
+            },
+          ],
+          responses: {
+            200: response('Visualitzacions diàries', ref('VideoViews')),
+            302: response('Sense sessió: redirecció al login OAuth2'),
+            400: response('Dates o zona horària invàlides'),
+            404: response('Vídeo propi no trobat'),
           },
         },
       },
@@ -210,7 +262,15 @@ export function getOpenApiSpec() {
         post: {
           tags: ['Vídeos'],
           summary: 'Registra una visualització d’un vídeo actiu',
-          responses: { 204: response('Visualització registrada'), 404: response('Vídeo actiu no trobat') },
+          description:
+            'playbackId identifica una reproducció. Repetir-lo per al mateix vídeo no incrementa el comptador. Amb sessió s’afegeix a l’historial. Sense cos es manté el comportament antic: una visualització nova i resposta 204.',
+          requestBody: { required: false, content: json(ref('RecordView')) },
+          responses: {
+            200: response('Resultat de la reproducció identificada', ref('RecordViewResult')),
+            204: response('Visualització registrada sense cos de petició'),
+            400: response('playbackId absent o UUID invàlid'),
+            404: response('Vídeo actiu disponible o usuari no trobat'),
+          },
         },
       },
       '/api/videos/{videoId}/like': {
@@ -241,6 +301,40 @@ export function getOpenApiSpec() {
           },
         },
       },
+      '/api/videos/{videoId}/thumbnail': {
+        parameters: [parameter('videoId')],
+        patch: {
+          tags: ['Vídeos'],
+          summary: 'Substitueix la thumbnail d’un vídeo propi',
+          description:
+            'Només el propietari d’un vídeo actiu disponible pot substituir la imatge. Envia una part thumbnail WEBP no buida. Substitueix únicament la imatge en el mode d’emmagatzematge actual; conserva el vídeo, les metadades i la URL de la thumbnail.',
+          security: session,
+          requestBody: {
+            required: true,
+            content: {
+              'multipart/form-data': {
+                schema: {
+                  type: 'object',
+                  required: ['thumbnail'],
+                  properties: { thumbnail: { type: 'string', format: 'binary' } },
+                },
+                encoding: { thumbnail: { contentType: 'image/webp' } },
+              },
+            },
+          },
+          responses: {
+            200: response('Vídeo amb la thumbnail substituïda', ref('Video')),
+            302: response('Sense sessió: redirecció al login OAuth2'),
+            400: response('Part thumbnail absent o buida'),
+            403: response('Només el propietari pot editar el vídeo'),
+            404: response('Vídeo actiu disponible o fitxers locals no trobats'),
+            415: response('Cal multipart/form-data amb una imatge WEBP'),
+            500: response('No s’ha pogut substituir la thumbnail local'),
+            502: response('Error o resposta invàlida del servei OCI'),
+            503: response('Emmagatzematge desactivat o clau OCI no configurada'),
+          },
+        },
+      },
       '/api/videos/{videoId}/metadata': {
         parameters: [parameter('videoId')],
         patch: {
@@ -256,6 +350,29 @@ export function getOpenApiSpec() {
             302: response('Sense sessió: redirecció al login OAuth2'),
             403: response('Només el propietari pot editar el vídeo'),
             404: response('Vídeo actiu no trobat'),
+          },
+        },
+      },
+      '/api/videos/by-tags': {
+        get: {
+          tags: ['Vídeos'],
+          summary: 'Cerca vídeos que tinguin alguna de les etiquetes indicades',
+          description:
+            'Coincidència exacta d’etiqueta sense distingir majúscules i ignorant espais als extrems. Retorna vídeos actius disponibles sense duplicats.',
+          parameters: [
+            {
+              name: 'tags',
+              in: 'query',
+              required: true,
+              style: 'form',
+              explode: true,
+              schema: { ...array({ ...string, minLength: 1, maxLength: 100, pattern: '\\S' }), minItems: 1 },
+              example: ['Blow', 'Pop'],
+            },
+          ],
+          responses: {
+            200: response('Coincidències', array(ref('Video'))),
+            400: response('Cal almenys una etiqueta vàlida'),
           },
         },
       },
@@ -372,6 +489,40 @@ export function getOpenApiSpec() {
     components: {
       securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 'JSESSIONID' } },
       schemas: {
+        StartupStatus: {
+          type: 'object',
+          properties: { ready: { type: 'boolean' } },
+        },
+        RecordView: {
+          type: 'object',
+          required: ['playbackId'],
+          properties: { playbackId: uuid },
+        },
+        RecordViewResult: {
+          type: 'object',
+          properties: { recorded: { type: 'boolean' }, viewsCount: { type: 'integer', format: 'int64' } },
+        },
+        WatchHistory: {
+          type: 'object',
+          properties: { items: array(ref('WatchHistoryEntry')), hasMore: { type: 'boolean' } },
+        },
+        WatchHistoryEntry: {
+          type: 'object',
+          properties: { video: ref('Video'), lastViewedAt: { ...string, format: 'date-time' } },
+        },
+        VideoViews: {
+          type: 'object',
+          properties: {
+            videoId: uuid,
+            trackingStartedAt: { ...string, format: 'date-time', nullable: true },
+            timezone: string,
+            points: array(ref('DailyViews')),
+          },
+        },
+        DailyViews: {
+          type: 'object',
+          properties: { date: { ...string, format: 'date' }, views: { type: 'integer', format: 'int64' } },
+        },
         CategoryOption: {
           type: 'object',
           properties: { code: ref('Category'), label: string },

@@ -29,5 +29,10 @@ public class MediaStorageContext implements MediaStorageStrategy {
     public boolean isLocal() { return localMode; }
 
     @Override
+    public UploadResponse updateThumbnail(UUID id, MultipartFile thumbnail) {
+        return strategy.updateThumbnail(id, thumbnail);
+    }
+
+    @Override
     public UploadResponse urls(UUID id) { return strategy.urls(id); }
 }
