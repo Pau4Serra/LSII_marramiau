@@ -211,6 +211,21 @@ describe('VideoPage owner actions', () => {
     expect(onVideosChanged).toHaveBeenCalledTimes(1);
   });
 
+  it('lets the owner open the video analytics page', async () => {
+    mockVideoRequests([{ id: 'video-1' }]);
+    window.history.pushState({}, '', '/videos/video-1');
+    const onPopState = jest.fn();
+    window.addEventListener('popstate', onPopState);
+    render(<VideoPage videoId="video-1" user={user} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for Test video' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'View analytics' }));
+
+    expect(window.location.pathname).toBe('/videos/video-1/analytics');
+    expect(onPopState).toHaveBeenCalled();
+    window.removeEventListener('popstate', onPopState);
+  });
+
   it('keeps the video and shows an error when deleting fails', async () => {
     mockVideoRequests([{ id: 'video-1' }]);
     jest.mocked(axios.patch).mockRejectedValueOnce(new Error('Network error'));

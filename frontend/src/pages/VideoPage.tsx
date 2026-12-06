@@ -183,6 +183,11 @@ export default function VideoPage({
 
   const recommendations = videos.filter((candidate) => String(candidate.id) !== videoId).slice(0, 20);
 
+  const openAnalytics = () => {
+    window.history.pushState({}, '', `/videos/${videoId}/analytics`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
   const openDialog = (kind: 'edit' | 'delete') => {
     setVideoActionError('');
     setDialog(kind);
@@ -343,6 +348,7 @@ export default function VideoPage({
                   <VideoActionsMenu
                     videoTitle={video.title}
                     onEdit={() => openDialog('edit')}
+                    onViewAnalytics={openAnalytics}
                     onDelete={() => openDialog('delete')}
                   />
                 )}

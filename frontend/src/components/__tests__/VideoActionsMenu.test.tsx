@@ -40,6 +40,36 @@ describe('VideoActionsMenu', () => {
     expect(onCardClick).not.toHaveBeenCalled();
   });
 
+  it('hides View analytics when no handler is given', () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for My video' }));
+    expect(screen.queryByRole('menuitem', { name: 'View analytics' })).not.toBeInTheDocument();
+  });
+
+  it('opens the analytics page from the menu', () => {
+    const onViewAnalytics = jest.fn();
+    const onCardClick = jest.fn();
+    render(
+      <div onClick={onCardClick}>
+        <VideoActionsMenu
+          videoTitle="My video"
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onViewAnalytics={onViewAnalytics}
+        />
+      </div>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for My video' }));
+    const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    expect(items).toEqual(['Edit details', 'View analytics', 'Delete video']);
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'View analytics' }));
+    expect(onViewAnalytics).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(onCardClick).not.toHaveBeenCalled();
+  });
+
   it('closes when clicking outside or pressing Escape', () => {
     setup();
     const toggle = screen.getByRole('button', { name: 'More actions for My video' });

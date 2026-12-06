@@ -21,6 +21,8 @@ interface ProfilePageProps {
   onLogout: () => void;
   onVideoClick: (video: Video) => void;
   onUploadClick: () => void;
+  // Obre la pàgina d'analítiques d'un vídeo propi
+  onViewAnalytics?: (video: Video) => void;
   // Avisa l'App quan un vídeo propi s'edita o s'elimina, per refrescar la portada
   onVideosChanged?: () => void;
 }
@@ -36,6 +38,7 @@ export default function ProfilePage({
   onLogout,
   onVideoClick,
   onUploadClick,
+  onViewAnalytics,
   onVideosChanged,
 }: ProfilePageProps) {
   const [name, setName] = useState(user?.name ?? '');
@@ -291,6 +294,7 @@ export default function ProfilePage({
                     <VideoActionsMenu
                       videoTitle={video.title}
                       onEdit={() => openEditDialog(video)}
+                      onViewAnalytics={onViewAnalytics ? () => onViewAnalytics(video) : undefined}
                       onDelete={() => openDeleteDialog(video)}
                     />
                   )}
