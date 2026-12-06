@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import axios, { AxiosError } from 'axios';
 import { getEnv } from './utils/Env';
 import { Video } from './types/video';
+import { shuffleVideos } from './utils/videoOrder';
 
 type LoadingState = 'loading' | 'success' | 'error' | 'idle';
 
@@ -17,6 +18,7 @@ interface ApiVideo {
   viewsCount?: number | string;
   uploadDate?: string;
   duration?: number | string;
+  categories?: string[];
 }
 
 /**
@@ -36,6 +38,7 @@ const normalizeVideos = (data: (string | ApiVideo)[]): Video[] => {
       viewsCount: item.viewsCount,
       createdAt: item.uploadDate,
       duration: item.duration,
+      categories: item.categories,
     };
   });
 };
@@ -70,7 +73,10 @@ export function useAllVideos(enabled = true) {
       const response = await axios.get(url);
       if (requestId !== requestIdRef.current) return;
       if (response.status === 200 && Array.isArray(response.data)) {
-        setValue(normalizeVideos(response.data));
+        const videos = normalizeVideos(response.data);
+        // Sense cerca, l'ordre és aleatori però estable durant la sessió (el backend no garanteix cap ordre);
+        // amb cerca es manté l'ordre de resultats del backend
+        setValue(query ? videos : shuffleVideos(videos));
       }
       setLoading('success');
     } catch (error: unknown) {

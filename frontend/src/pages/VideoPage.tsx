@@ -8,6 +8,7 @@ import { DeleteVideoDialog, EditVideoDialog, VideoDetailsChanges } from '../comp
 import { updateVideoThumbnail } from '../utils/videoThumbnail';
 import { getEnv } from '../utils/Env';
 import { useAllVideos } from '../useAllVideos';
+import { getRecommendations } from '../utils/videoOrder';
 import { User } from '../types/user';
 import { Video } from '../types/video';
 import './VideoPage.css';
@@ -182,7 +183,8 @@ export default function VideoPage({
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
-  const recommendations = videos.filter((candidate) => String(candidate.id) !== videoId).slice(0, 20);
+  // Primer vídeos de la mateixa categoria; si no n'hi ha prou, s'omple amb vídeos aleatoris
+  const recommendations = getRecommendations(videos, videoId, video?.categories);
 
   const openAnalytics = () => {
     window.history.pushState({}, '', `/videos/${videoId}/analytics`);

@@ -1,12 +1,14 @@
 import axios from 'axios';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import VideoPage from '../VideoPage';
 import { User } from '../../types/user';
+import { Video } from '../../types/video';
 
 jest.mock('axios');
+let mockVideos: Video[] = [];
 jest.mock('../../useAllVideos', () => ({
-  useAllVideos: () => ({ value: [] }),
+  useAllVideos: () => ({ value: mockVideos }),
 }));
 jest.mock('../../components/CommentSection', () => ({
   __esModule: true,
@@ -333,5 +335,38 @@ describe('VideoPage views', () => {
     await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(1));
     expect(screen.getByText('10 views')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('VideoPage recommendations', () => {
+  afterEach(() => {
+    mockVideos = [];
+  });
+
+  it('shows videos from the same category first and fills the rest with other videos', async () => {
+    mockVideos = [
+      { id: 'other-1', title: 'Cooking basics', categories: ['FOOD'] },
+      { id: 'video-1', title: 'Test video', categories: ['MUSIC'] },
+      { id: 'music-1', title: 'Guitar lesson', categories: ['MUSIC'] },
+      { id: 'other-2', title: 'Football highlights', categories: ['SPORTS'] },
+      { id: 'music-2', title: 'Piano cover', categories: ['GAMING', 'MUSIC'] },
+      { id: 'other-3', title: 'No category video' },
+    ];
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/like')) return Promise.resolve({ data: { likeCount: 0, likedByCurrentUser: false } });
+      return Promise.resolve({ data: { ...video, categories: ['MUSIC'] } });
+    });
+
+    render(<VideoPage videoId="video-1" user={null} />);
+
+    const list = await screen.findByRole('complementary', { name: 'Recommended videos' });
+    await waitFor(() => expect(within(list).getAllByRole('heading', { level: 3 })).toHaveLength(5));
+    const titles = within(list)
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.textContent);
+
+    expect(titles.slice(0, 2).sort()).toEqual(['Guitar lesson', 'Piano cover']);
+    expect(titles.slice(2).sort()).toEqual(['Cooking basics', 'Football highlights', 'No category video']);
+    expect(titles).not.toContain('Test video');
   });
 });
