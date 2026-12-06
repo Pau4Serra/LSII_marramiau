@@ -1,0 +1,123 @@
+.logo-loader {
+  --logo-loader-color: #ff1100;
+  --logo-loader-duration: 3.4s;
+  display: block;
+  overflow: visible;
+  /* Espai perquè les peces separades no trepitgin el text */
+  margin: 28px;
+  color: var(--logo-loader-color);
+  transform-origin: 50% 55%;
+  animation: logo-loader-bounce var(--logo-loader-duration) ease-in-out infinite;
+}
+
+.App--dark .logo-loader {
+  --logo-loader-color: #ff2e1f;
+}
+
+.logo-loader__orbit {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logo-loader-orbit var(--logo-loader-duration) infinite;
+}
+
+.logo-loader__piece {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logo-loader-split var(--logo-loader-duration) infinite;
+  animation-delay: var(--delay, 0ms);
+}
+
+/* Les peces salten cap a fora amb rebot, giren sobre si mateixes mentre suren una mica
+   i tornen al seu lloc amb una petita anticipació */
+@keyframes logo-loader-split {
+  0%,
+  8% {
+    transform: translate(0, 0) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  24% {
+    transform: translate(var(--dx), var(--dy)) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  46% {
+    transform: translate(calc(var(--dx) * 1.15), calc(var(--dy) * 1.15)) rotate(calc(var(--tilt) * 0.5));
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  66% {
+    transform: translate(var(--dx), var(--dy)) rotate(var(--tilt));
+    animation-timing-function: cubic-bezier(0.55, -0.45, 0.35, 1.35);
+  }
+  84%,
+  100% {
+    transform: translate(0, 0) rotate(var(--tilt));
+  }
+}
+
+/* Tot el conjunt fa dues voltes: arrenca a poc a poc, accelera i frena */
+@keyframes logo-loader-orbit {
+  0%,
+  18% {
+    transform: rotate(0deg);
+    animation-timing-function: cubic-bezier(0.7, 0, 0.3, 1);
+  }
+  72%,
+  100% {
+    transform: rotate(720deg);
+  }
+}
+
+/* Petit "squash" abans de separar-se i un rebot elàstic quan el logo es recompon */
+@keyframes logo-loader-bounce {
+  0%,
+  4% {
+    transform: scale(1, 1);
+  }
+  10% {
+    transform: scale(1.06, 0.92);
+  }
+  18% {
+    transform: scale(0.97, 1.04);
+  }
+  26%,
+  80% {
+    transform: scale(1, 1);
+  }
+  86% {
+    transform: scale(1.08, 0.93);
+  }
+  91% {
+    transform: scale(0.96, 1.04);
+  }
+  96% {
+    transform: scale(1.02, 0.99);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes logo-loader-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Sense moviment: logo quiet amb un pols suau d'opacitat */
+@media (prefers-reduced-motion: reduce) {
+  .logo-loader__orbit,
+  .logo-loader__piece {
+    animation: none;
+  }
+
+  .logo-loader {
+    animation: logo-loader-pulse 2s ease-in-out infinite;
+  }
+}
