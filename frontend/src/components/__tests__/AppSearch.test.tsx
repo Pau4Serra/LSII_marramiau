@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import App from '../../App';
 import { saveProfile } from '../../utils/profileStorage';
@@ -130,6 +130,7 @@ describe('App search results', () => {
     try {
       render(<App />);
       expect(screen.getByRole('status')).toHaveAccessibleName('Loading your videos');
+      expect(within(screen.getByRole('status')).getByTestId('logo-loader')).toBeInTheDocument();
       expect(axios.get).not.toHaveBeenCalledWith(expect.stringMatching(/\/videos$/));
 
       await act(async () => {

@@ -4,9 +4,11 @@ import Navbar from '../components/Navbar';
 import VideoCard from '../components/VideoCard';
 import CommentSection from '../components/CommentSection';
 import VideoActionsMenu from '../components/VideoActionsMenu';
-import { DeleteVideoDialog, EditVideoDialog } from '../components/VideoManageDialogs';
+import { DeleteVideoDialog, EditVideoDialog, VideoDetailsChanges } from '../components/VideoManageDialogs';
+import { updateVideoThumbnail } from '../utils/videoThumbnail';
 import { getEnv } from '../utils/Env';
 import { useAllVideos } from '../useAllVideos';
+import { getRecommendations } from '../utils/videoOrder';
 import { User } from '../types/user';
 import { Video } from '../types/video';
 import './VideoPage.css';
@@ -181,7 +183,8 @@ export default function VideoPage({
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
-  const recommendations = videos.filter((candidate) => String(candidate.id) !== videoId).slice(0, 20);
+  // Primer vídeos de la mateixa categoria; si no n'hi ha prou, s'omple amb vídeos aleatoris
+  const recommendations = getRecommendations(videos, videoId, video?.categories);
 
   const openAnalytics = () => {
     window.history.pushState({}, '', `/videos/${videoId}/analytics`);
@@ -198,7 +201,7 @@ export default function VideoPage({
     setVideoActionError('');
   }, []);
 
-  const saveVideoDetails = async (details: { title: string; description: string }) => {
+  const saveVideoDetails = async ({ thumbnail, ...details }: VideoDetailsChanges) => {
     setVideoActionBusy(true);
     setVideoActionError('');
     try {
@@ -206,13 +209,28 @@ export default function VideoPage({
         withCredentials: true,
       });
       setVideo((current) => (current ? { ...current, ...details, ...response.data } : current));
-      setDialog(null);
-      onVideosChanged?.();
     } catch {
       setVideoActionError('The video details could not be saved. Please try again.');
-    } finally {
       setVideoActionBusy(false);
+      return;
     }
+
+    if (thumbnail) {
+      try {
+        const thumbnailUrl = await updateVideoThumbnail(videoId, thumbnail, video?.thumbnail);
+        setVideo((current) => (current ? { ...current, thumbnail: thumbnailUrl } : current));
+      } catch {
+        // Les dades ja s'han desat: deixem el diàleg obert per tornar a provar la miniatura
+        setVideoActionError('The details were saved, but the thumbnail could not be updated. Please try again.');
+        setVideoActionBusy(false);
+        onVideosChanged?.();
+        return;
+      }
+    }
+
+    setDialog(null);
+    setVideoActionBusy(false);
+    onVideosChanged?.();
   };
 
   const deleteVideo = async () => {

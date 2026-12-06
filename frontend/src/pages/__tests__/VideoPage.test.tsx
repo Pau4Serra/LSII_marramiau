@@ -1,12 +1,14 @@
 import axios from 'axios';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import VideoPage from '../VideoPage';
 import { User } from '../../types/user';
+import { Video } from '../../types/video';
 
 jest.mock('axios');
+let mockVideos: Video[] = [];
 jest.mock('../../useAllVideos', () => ({
-  useAllVideos: () => ({ value: [] }),
+  useAllVideos: () => ({ value: mockVideos }),
 }));
 jest.mock('../../components/CommentSection', () => ({
   __esModule: true,
@@ -196,6 +198,52 @@ describe('VideoPage owner actions', () => {
     expect(onVideosChanged).toHaveBeenCalledTimes(1);
   });
 
+  it('lets the owner replace the thumbnail used as the player poster', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:new-thumbnail');
+    URL.revokeObjectURL = jest.fn();
+    mockVideoRequests([{ id: 'video-1' }]);
+    jest
+      .mocked(axios.patch)
+      .mockResolvedValueOnce({ data: ownVideo })
+      .mockResolvedValueOnce({ data: { ...ownVideo, thumbnail: '/media/video-1/thumbnail.webp' } });
+    const onVideosChanged = jest.fn();
+    const { container } = render(<VideoPage videoId="video-1" user={user} onVideosChanged={onVideosChanged} />);
+
+    await openAction('Edit details');
+    const file = new File(['webp'], 'cover.webp', { type: 'image/webp' });
+    fireEvent.change(screen.getByLabelText('Choose a new WEBP thumbnail'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const [endpoint, body] = jest.mocked(axios.patch).mock.calls[1];
+    expect(endpoint).toBe('other/videos/video-1/thumbnail');
+    expect(((body as FormData).get('thumbnail') as File).name).toBe(file.name);
+    expect(container.querySelector('video')?.getAttribute('poster')).toMatch(
+      /^development\/video-1\/thumbnail\.webp\?v=\d+$/
+    );
+    expect(onVideosChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the edit dialog open when the thumbnail cannot be replaced', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:new-thumbnail');
+    URL.revokeObjectURL = jest.fn();
+    mockVideoRequests([{ id: 'video-1' }]);
+    jest.mocked(axios.patch).mockResolvedValueOnce({ data: ownVideo }).mockRejectedValueOnce(new Error('Bad gateway'));
+    render(<VideoPage videoId="video-1" user={user} />);
+
+    await openAction('Edit details');
+    fireEvent.change(screen.getByLabelText('Choose a new WEBP thumbnail'), {
+      target: { files: [new File(['webp'], 'cover.webp', { type: 'image/webp' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The details were saved, but the thumbnail could not be updated. Please try again.'
+    );
+    expect(screen.getByRole('dialog', { name: 'Edit video details' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('lets the owner delete the video and goes back home', async () => {
     mockVideoRequests([{ id: 'video-1' }]);
     jest.mocked(axios.patch).mockResolvedValueOnce({ data: 'Video deleted successfully' });
@@ -287,5 +335,38 @@ describe('VideoPage views', () => {
     await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(1));
     expect(screen.getByText('10 views')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('VideoPage recommendations', () => {
+  afterEach(() => {
+    mockVideos = [];
+  });
+
+  it('shows videos from the same category first and fills the rest with other videos', async () => {
+    mockVideos = [
+      { id: 'other-1', title: 'Cooking basics', categories: ['FOOD'] },
+      { id: 'video-1', title: 'Test video', categories: ['MUSIC'] },
+      { id: 'music-1', title: 'Guitar lesson', categories: ['MUSIC'] },
+      { id: 'other-2', title: 'Football highlights', categories: ['SPORTS'] },
+      { id: 'music-2', title: 'Piano cover', categories: ['GAMING', 'MUSIC'] },
+      { id: 'other-3', title: 'No category video' },
+    ];
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/like')) return Promise.resolve({ data: { likeCount: 0, likedByCurrentUser: false } });
+      return Promise.resolve({ data: { ...video, categories: ['MUSIC'] } });
+    });
+
+    render(<VideoPage videoId="video-1" user={null} />);
+
+    const list = await screen.findByRole('complementary', { name: 'Recommended videos' });
+    await waitFor(() => expect(within(list).getAllByRole('heading', { level: 3 })).toHaveLength(5));
+    const titles = within(list)
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.textContent);
+
+    expect(titles.slice(0, 2).sort()).toEqual(['Guitar lesson', 'Piano cover']);
+    expect(titles.slice(2).sort()).toEqual(['Cooking basics', 'Football highlights', 'No category video']);
+    expect(titles).not.toContain('Test video');
   });
 });

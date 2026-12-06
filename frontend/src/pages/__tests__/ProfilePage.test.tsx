@@ -169,6 +169,77 @@ describe('ProfilePage', () => {
     expect(screen.getByText('My video')).toBeInTheDocument();
   });
 
+  it('replaces the thumbnail of an uploaded video from the edit dialog', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:new-thumbnail');
+    URL.revokeObjectURL = jest.fn();
+    mockAccountVideos([{ ...ownVideos[0], thumbnail: '/media/own-video/thumbnail.webp' }]);
+    mockedAxios.patch
+      .mockResolvedValueOnce({
+        data: { id: 'own-video', title: 'My video', thumbnail: '/media/own-video/thumbnail.webp' },
+      })
+      .mockResolvedValueOnce({ data: { id: 'own-video', thumbnail: '/media/own-video/thumbnail.webp' } });
+    render(<ProfilePage {...defaultProps} />);
+
+    await openVideoAction('Edit details');
+    const file = new File(['webp'], 'cover.webp', { type: 'image/webp' });
+    fireEvent.change(screen.getByLabelText('Choose a new WEBP thumbnail'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const [endpoint, body, config] = mockedAxios.patch.mock.calls[1];
+    expect(endpoint).toBe('other/videos/own-video/thumbnail');
+    expect(((body as FormData).get('thumbnail') as File).name).toBe(file.name);
+    expect(config).toEqual({ withCredentials: true });
+    // La nova URL porta un paràmetre de versió perquè el navegador no reutilitzi la imatge antiga
+    expect(screen.getByRole('img', { name: 'My video' }).getAttribute('src')).toMatch(
+      /^development\/own-video\/thumbnail\.webp\?v=\d+$/
+    );
+    expect(defaultProps.onVideosChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the dialog open when the details save but the thumbnail fails', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:new-thumbnail');
+    URL.revokeObjectURL = jest.fn();
+    mockedAxios.patch
+      .mockResolvedValueOnce({ data: { id: 'own-video', title: 'New title', description: 'Old description' } })
+      .mockRejectedValueOnce(new Error('Unsupported media type'));
+    render(<ProfilePage {...defaultProps} />);
+
+    await openVideoAction('Edit details');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New title' } });
+    fireEvent.change(screen.getByLabelText('Choose a new WEBP thumbnail'), {
+      target: { files: [new File(['webp'], 'cover.webp', { type: 'image/webp' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The details were saved, but the thumbnail could not be updated. Please try again.'
+    );
+    expect(screen.getByRole('dialog', { name: 'Edit video details' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'New thumbnail preview' })).toBeInTheDocument();
+    expect(screen.getByText('New title')).toBeInTheDocument();
+    expect(defaultProps.onVideosChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not upload the thumbnail when saving the details fails', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:new-thumbnail');
+    URL.revokeObjectURL = jest.fn();
+    mockedAxios.patch.mockRejectedValueOnce(new Error('Forbidden'));
+    render(<ProfilePage {...defaultProps} />);
+
+    await openVideoAction('Edit details');
+    fireEvent.change(screen.getByLabelText('Choose a new WEBP thumbnail'), {
+      target: { files: [new File(['webp'], 'cover.webp', { type: 'image/webp' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The video details could not be saved. Please try again.'
+    );
+    expect(mockedAxios.patch).toHaveBeenCalledTimes(1);
+    expect(defaultProps.onVideosChanged).not.toHaveBeenCalled();
+  });
+
   it('deletes an uploaded video after confirmation', async () => {
     mockedAxios.patch.mockResolvedValueOnce({ data: 'Video deleted successfully' });
     render(<ProfilePage {...defaultProps} />);

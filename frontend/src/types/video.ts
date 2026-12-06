@@ -7,4 +7,6 @@ export interface Video {
   viewsCount?: number | string;
   createdAt?: string;
   duration?: number | string;
+  // Codis de categoria del backend (p. ex. "MUSIC")
+  categories?: string[];
 }

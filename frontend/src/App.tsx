@@ -4,6 +4,7 @@ import Navbar from './components/Navbar';
 import VideoGrid from './components/VideoGrid';
 import NoSearchResults from './components/NoSearchResults';
 import CategoryFilter from './components/CategoryFilter';
+import LogoLoader from './components/LogoLoader';
 import { useCategories } from './useCategories';
 import { useAllVideos } from './useAllVideos';
 import VideoPage from './pages/VideoPage';
@@ -225,7 +226,7 @@ function App() {
     <div className={`App${darkMode ? ' App--dark' : ''}`}>
       {!startupReady ? (
         <main className="startup-loading" role="status" aria-label="Loading your videos">
-          <div className="startup-loading__spinner" aria-hidden="true" />
+          <LogoLoader />
           <p>
             Loading your videos, this may take a while
             <span className="startup-loading__dot" aria-hidden="true">

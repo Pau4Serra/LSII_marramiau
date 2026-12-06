@@ -32,7 +32,8 @@
   gap: 8px;
 }
 
-.video-dialog-form label {
+.video-dialog-form label,
+.video-dialog-label {
   padding-top: 6px;
   font-weight: 600;
 }
@@ -89,4 +90,75 @@
 .video-dialog-secondary {
   background: var(--control-background);
   color: var(--app-text);
+}
+
+.video-dialog-thumbnail {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.video-dialog-thumbnail-preview {
+  flex: 0 0 auto;
+  width: 160px;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background: var(--panel-background);
+  object-fit: cover;
+}
+
+.video-dialog-thumbnail-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-text);
+  font-size: 13px;
+}
+
+.video-dialog-thumbnail-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.video-dialog-thumbnail-actions button {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.video-dialog-thumbnail-actions button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.video-dialog-thumbnail-actions .video-dialog-link {
+  padding: 0;
+  background: none;
+  color: var(--muted-text);
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+.video-dialog-hint {
+  margin: 0;
+  color: var(--muted-text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .video-dialog-thumbnail {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .video-dialog-thumbnail-preview {
+    width: 100%;
+  }
 }
