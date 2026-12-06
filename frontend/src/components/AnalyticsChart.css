@@ -1,0 +1,33 @@
+.analytics-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.analytics-chart-grid {
+  stroke: var(--control-hover);
+  stroke-width: 1;
+}
+
+.analytics-chart-label {
+  fill: var(--muted-text);
+  font-size: 13px;
+}
+
+.analytics-chart-area {
+  fill: var(--metric-color);
+  fill-opacity: 0.2;
+}
+
+.analytics-chart-line {
+  fill: none;
+  stroke: var(--metric-color);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.analytics-chart-point {
+  fill: var(--metric-color);
+  stroke: var(--panel-background);
+  stroke-width: 2;
+}

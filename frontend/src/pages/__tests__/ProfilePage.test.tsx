@@ -194,6 +194,16 @@ describe('ProfilePage', () => {
     expect(screen.getByText('My video')).toBeInTheDocument();
   });
 
+  it('opens the analytics page of an uploaded video from its menu', async () => {
+    const onViewAnalytics = jest.fn();
+    render(<ProfilePage {...defaultProps} onVideoClick={jest.fn()} onViewAnalytics={onViewAnalytics} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for My video' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'View analytics' }));
+
+    expect(onViewAnalytics).toHaveBeenCalledWith(ownVideos[0]);
+  });
+
   it('shows an error when the video cannot be deleted', async () => {
     mockedAxios.patch.mockRejectedValueOnce(new Error('Network error'));
     render(<ProfilePage {...defaultProps} />);

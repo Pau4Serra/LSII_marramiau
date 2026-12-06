@@ -9,6 +9,7 @@ import { useAllVideos } from './useAllVideos';
 import VideoPage from './pages/VideoPage';
 import ProfilePage from './pages/ProfilePage';
 import UploadPage from './pages/UploadPage';
+import AnalyticsPage from './pages/AnalyticsPage';
 import { getEnv } from './utils/Env';
 import { getSavedProfile } from './utils/profileStorage';
 import { getSavedTheme, saveTheme } from './utils/themeStorage';
@@ -192,6 +193,12 @@ function App() {
     setPath(videoPath);
   };
 
+  const handleViewAnalytics = (video: { id: string | number }) => {
+    const analyticsPath = `/videos/${video.id}/analytics`;
+    window.history.pushState({}, '', analyticsPath);
+    setPath(analyticsPath);
+  };
+
   const handleVideoUploaded = () => {
     // Refresca el llistat de la portada perquè el vídeo nou aparegui a ProTube
     searchVideos();
@@ -212,6 +219,7 @@ function App() {
     if (currentUser) saveTheme(currentUser.id, nextDarkMode);
   };
   const videoMatch = path.match(/^\/videos\/([^/]+)$/);
+  const analyticsMatch = path.match(/^\/videos\/([^/]+)\/analytics$/);
 
   return (
     <div className={`App${darkMode ? ' App--dark' : ''}`}>
@@ -243,6 +251,7 @@ function App() {
           onLogout={handleLogout}
           onVideoClick={handleVideoClick}
           onUploadClick={handleUploadClick}
+          onViewAnalytics={handleViewAnalytics}
           onVideosChanged={() => searchVideos()}
         />
       ) : path === '/upload' ? (
@@ -254,6 +263,17 @@ function App() {
           darkMode={darkMode}
           onToggleTheme={toggleTheme}
           onUploaded={handleVideoUploaded}
+        />
+      ) : analyticsMatch ? (
+        <AnalyticsPage
+          videoId={analyticsMatch[1]}
+          user={currentUser}
+          onLoginClick={handleLoginClick}
+          darkMode={darkMode}
+          onToggleTheme={toggleTheme}
+          onSearch={handleSearch}
+          onProfileClick={handleProfileClick}
+          onVideoClick={handleVideoClick}
         />
       ) : videoMatch ? (
         <VideoPage
