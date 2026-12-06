@@ -12,7 +12,10 @@ import java.util.UUID;
 @Setter
 @Table(name = "video_like", uniqueConstraints = @UniqueConstraint(
         name = "uk_video_like_video_user", columnNames = {"video_id", "user_id"}),
-        indexes = @Index(name = "idx_video_like_user_created", columnList = "user_id, created_at DESC, video_id DESC"))
+        indexes = {
+                @Index(name = "idx_video_like_user_created", columnList = "user_id, created_at DESC, video_id DESC"),
+                @Index(name = "idx_video_like_video_created", columnList = "video_id, created_at")
+        })
 public class VideoLike {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

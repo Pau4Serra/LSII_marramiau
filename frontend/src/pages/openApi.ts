@@ -188,6 +188,32 @@ export function getOpenApiSpec() {
           },
         },
       },
+      '/api/users/me/video-analytics/{videoId}/likes': {
+        parameters: [parameter('videoId')],
+        get: {
+          tags: ['Usuaris'],
+          summary: 'Consulta els likes diaris d’un vídeo propi',
+          description:
+            'Rang d’1 a 366 dies: from inclòs, to exclòs. Agrupa per la zona horària indicada, respectant els canvis d’hora, i retorna tots els dies ordenats amb zero quan no hi ha likes. Només compta registres amb createdAt conegut: els likes antics sense data i els totals importats no es reparteixen per dies. La suma pot ser inferior a likeCount. També disponible per a vídeos propis eliminats lògicament.',
+          security: session,
+          parameters: [
+            { name: 'from', in: 'query', required: true, schema: { ...string, format: 'date' } },
+            { name: 'to', in: 'query', required: true, schema: { ...string, format: 'date' } },
+            {
+              name: 'timezone',
+              in: 'query',
+              schema: { ...string, default: 'Europe/Madrid' },
+              description: 'Zona horària IANA o UTC.',
+            },
+          ],
+          responses: {
+            200: response('Likes diaris', ref('VideoLikes')),
+            302: response('Sense sessió: redirecció al login OAuth2'),
+            400: response('Dates o zona horària invàlides'),
+            404: response('Vídeo propi no trobat'),
+          },
+        },
+      },
       '/api/users/me/video-analytics': {
         get: {
           tags: ['Usuaris'],
@@ -522,6 +548,28 @@ export function getOpenApiSpec() {
         DailyViews: {
           type: 'object',
           properties: { date: { ...string, format: 'date' }, views: { type: 'integer', format: 'int64' } },
+        },
+        VideoLikes: {
+          type: 'object',
+          required: ['videoId', 'timezone', 'points'],
+          properties: {
+            videoId: uuid,
+            timezone: string,
+            points: array(ref('DailyLikes')),
+          },
+          example: {
+            videoId: '56ad337b-291a-4522-a8b8-773655c73bf6',
+            timezone: 'Europe/Madrid',
+            points: [
+              { date: '2026-12-01', likes: 3 },
+              { date: '2026-12-02', likes: 0 },
+            ],
+          },
+        },
+        DailyLikes: {
+          type: 'object',
+          required: ['date', 'likes'],
+          properties: { date: { ...string, format: 'date' }, likes: { type: 'integer', format: 'int64', minimum: 0 } },
         },
         CategoryOption: {
           type: 'object',
