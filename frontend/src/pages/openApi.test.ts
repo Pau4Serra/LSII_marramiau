@@ -35,6 +35,12 @@ it('keeps response schemas aligned with the backend DTO fields', () => {
     Comment: 'Comment',
     CommentLike: 'CommentLike',
     CategoryOption: 'Category',
+    StartupStatus: 'StartupStatus',
+    RecordViewResult: 'RecordView',
+    WatchHistory: 'WatchHistory',
+    WatchHistoryEntry: 'WatchHistoryEntry',
+    VideoViews: 'VideoViews',
+    DailyViews: 'DailyViews',
   })) {
     const source = readFileSync(resolve(javaRoot, `model/dto/ResponseDTO/${dto}ResponseDTO.java`), 'utf8').replace(
       /\/\/[^\n]*/g,
@@ -49,8 +55,29 @@ it('keeps response schemas aligned with the backend DTO fields', () => {
   }
 });
 
+it('documents thumbnail replacement as a protected WEBP multipart operation', () => {
+  const operation = spec.paths['/api/videos/{videoId}/thumbnail'].patch;
+  expect(operation.security).toEqual([{ session: [] }]);
+  const multipart = operation.requestBody.content['multipart/form-data'];
+  expect(multipart.schema.required).toEqual(['thumbnail']);
+  expect(multipart.schema.properties.thumbnail).toEqual({ type: 'string', format: 'binary' });
+  expect(multipart.encoding.thumbnail.contentType).toBe('image/webp');
+  expect(Object.keys(operation.responses)).toEqual(
+    expect.arrayContaining(['200', '302', '400', '403', '404', '415', '500', '502', '503'])
+  );
+});
+
+it('documents idempotent view recording and the legacy response', () => {
+  const operation = spec.paths['/api/videos/{videoId}/views'].post;
+  expect(operation.requestBody.required).toBe(false);
+  expect(operation.requestBody.content['application/json'].schema).toEqual({ $ref: '#/components/schemas/RecordView' });
+  expect(spec.components.schemas.RecordView.required).toEqual(['playbackId']);
+  expect(operation.responses).toHaveProperty('200');
+  expect(operation.responses).toHaveProperty('204');
+});
+
 it('documents category filters using the backend enum', () => {
-  const source = readFileSync(resolve(javaRoot, 'model/Category.java'), 'utf8');
+  const source = readFileSync(resolve(javaRoot, 'model/CategoryCode.java'), 'utf8');
   const codes = [...source.matchAll(/^\s+([A-Z_]+)\("/gm)].map((match) => match[1]);
   expect(spec.components.schemas.Category.enum).toEqual(codes);
   for (const path of ['/api/videos', '/api/videos/search/{query}']) {

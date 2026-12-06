@@ -116,4 +116,41 @@ class OciMediaClientServiceTest {
         assertThrows(IllegalStateException.class, () -> service.upload(id, file, file));
         server.verify();
     }
+
+    @Test
+    void replacesOnlyTheRemoteThumbnailWithTheServiceKey() {
+        var thumbnail = new MockMultipartFile("thumbnail", "new.webp", "image/webp", new byte[]{8, 9});
+        server.expect(requestTo("https://example.com/api/videos/" + id + "/thumbnail"))
+                .andExpect(method(HttpMethod.PATCH))
+                .andExpect(header("X-API-Key", "test-service-key-12345678901234567890"))
+                .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
+                .andExpect(header(HttpHeaders.CONTENT_TYPE, startsWith(MediaType.MULTIPART_FORM_DATA_VALUE)))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"thumbnail\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Content-Type: image/webp")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("name=\"file\""))))
+                .andRespond(withSuccess(response(), MediaType.APPLICATION_JSON));
+        assertEquals(service.urls(id), service.updateThumbnail(id, thumbnail));
+        server.verify();
+    }
+
+    @Test
+    void thumbnailReplacementRequiresAConfiguredKeyAndValidRemoteResponse() {
+        var unconfigured = new OciMediaClientService(builder.build(), "https://example.com", "");
+        assertEquals(503, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> unconfigured.updateThumbnail(id, file)).getStatusCode().value());
+        server.expect(requestTo("https://example.com/api/videos/" + id + "/thumbnail"))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        assertEquals(502, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.updateThumbnail(id, file)).getStatusCode().value());
+        server.verify();
+    }
+
+    @Test
+    void remoteThumbnailFailuresReturnBadGateway() {
+        server.expect(requestTo("https://example.com/api/videos/" + id + "/thumbnail"))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+        assertEquals(502, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.updateThumbnail(id, file)).getStatusCode().value());
+        server.verify();
+    }
 }

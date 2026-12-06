@@ -17,7 +17,8 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import java.net.http.HttpClient;
 import java.time.Duration;
 
 @Component
@@ -43,8 +44,8 @@ public class OciMediaClientService implements MediaStorageStrategy {
     }
 
     private static RestClient timedClient(RestClient.Builder builder) {
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(5));
+        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5)).build());
         factory.setReadTimeout(Duration.ofMinutes(2));
         return builder.requestFactory(factory).build();
     }
@@ -110,6 +111,23 @@ public class OciMediaClientService implements MediaStorageStrategy {
                 .body(UploadResponse.class);
 
         return validate(id, response);
+    }
+
+    @Override
+    public UploadResponse updateThumbnail(UUID id, MultipartFile thumbnail) {
+        requireKey();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("image/webp"));
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("thumbnail", new HttpEntity<>(thumbnail.getResource(), headers));
+        try {
+            return validate(id, client.patch().uri("/api/videos/{id}/thumbnail", id)
+                    .header("X-API-Key", apiKey)
+                    .contentType(MediaType.MULTIPART_FORM_DATA)
+                    .body(body).retrieve().body(UploadResponse.class));
+        } catch (org.springframework.web.client.RestClientException | IllegalStateException error) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Cannot update OCI thumbnail", error);
+        }
     }
 
     private UploadResponse validate(UUID id, UploadResponse response) {

@@ -130,6 +130,24 @@ class InitialDataLoaderTest {
     }
 
     @Test
+    void preservesAnEditedThumbnailAndItsAvailabilityOnRestart() throws Exception {
+        triplet(0);
+        loader.run(null);
+        var video = videos.findAll().getFirst();
+        var local = new LocalMediaStorage(store().toString(), root.resolve("uploads").toString(),
+                "http://localhost:8080", "local");
+        local.updateThumbnail(video.getId(), new org.springframework.mock.web.MockMultipartFile(
+                "thumbnail", "new.webp", "image/webp", new byte[]{8, 9}));
+        entityManager.flush();
+        entityManager.clear();
+        loader.run(null);
+        assertTrue(videos.findById(video.getId()).orElseThrow().isLocalAvailable());
+        assertArrayEquals(new byte[]{8, 9}, Files.readAllBytes(root.resolve("uploads/" + video.getId() + "/thumbnail.webp")));
+        assertArrayEquals(new byte[]{2, 0}, Files.readAllBytes(store().resolve("0.webp")));
+        assertEquals(1, videos.count());
+    }
+
+    @Test
     void sharesUniqueCatalogCategoriesButImportsIndependentDuplicateTags() throws Exception {
         for (int number : new int[]{0, 1}) {
             var json = triplet(number);

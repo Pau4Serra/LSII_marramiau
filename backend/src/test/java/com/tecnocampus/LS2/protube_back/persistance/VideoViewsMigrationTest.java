@@ -20,7 +20,7 @@ class VideoViewsMigrationTest {
         var user = UUID.randomUUID();
         jdbc.update("insert into users values (?)", user);
         jdbc.update("insert into video values (?, ?)", video, 900);
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V8__create_video_views.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V9__create_video_views.sql")).execute(source);
         assertEquals(900, jdbc.queryForObject("select view_count from video where id = ?", Long.class, video));
         assertNotNull(jdbc.queryForObject("select view_tracking_started_at from video where id = ?", Object.class, video));
         assertEquals(0, jdbc.queryForObject("select count(*) from video_view", Long.class));

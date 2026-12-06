@@ -19,8 +19,10 @@ class MediaStorageContextTest {
             var expected = new MediaStorageStrategy.UploadResponse(id, "video", "thumbnail");
             when(selected.upload(id, file, file)).thenReturn(expected);
             when(selected.urls(id)).thenReturn(expected);
+            when(selected.updateThumbnail(id, file)).thenReturn(expected);
             assertSame(expected, context.upload(id, file, file));
             assertSame(expected, context.urls(id));
+            assertSame(expected, context.updateThumbnail(id, file));
             assertEquals(mode.equals("local"), context.isLocal());
             verifyNoInteractions(mode.equals("local") ? oci : local);
         }
