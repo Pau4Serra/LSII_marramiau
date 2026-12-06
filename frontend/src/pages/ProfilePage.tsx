@@ -3,7 +3,8 @@ import axios from 'axios';
 import Navbar from '../components/Navbar';
 import VideoGrid from '../components/VideoGrid';
 import VideoActionsMenu from '../components/VideoActionsMenu';
-import { DeleteVideoDialog, EditVideoDialog } from '../components/VideoManageDialogs';
+import { DeleteVideoDialog, EditVideoDialog, VideoDetailsChanges } from '../components/VideoManageDialogs';
+import { updateVideoThumbnail } from '../utils/videoThumbnail';
 import { User } from '../types/user';
 import { Video } from '../types/video';
 import { getEnv } from '../utils/Env';
@@ -139,25 +140,44 @@ export default function ProfilePage({
     setVideoActionError('');
   }, []);
 
-  const handleVideoSave = async (details: { title: string; description: string }) => {
+  const handleVideoSave = async ({ thumbnail, ...details }: VideoDetailsChanges) => {
     if (!editingVideo) return;
     setVideoActionBusy(true);
     setVideoActionError('');
+    const replaceVideo = (updated: Video) =>
+      setOwnVideos((videos) => videos.map((video) => (video.id === updated.id ? updated : video)));
+    let updated: Video;
     try {
       const response = await axios.patch<Video>(
         `${getEnv().API_BASE_URL}/videos/${editingVideo.id}/metadata`,
         details,
         { withCredentials: true }
       );
-      const updated = { ...editingVideo, ...details, ...response.data };
-      setOwnVideos((videos) => videos.map((video) => (video.id === updated.id ? updated : video)));
-      setEditingVideo(null);
-      onVideosChanged?.();
+      updated = { ...editingVideo, ...details, ...response.data };
     } catch {
       setVideoActionError('The video details could not be saved. Please try again.');
-    } finally {
       setVideoActionBusy(false);
+      return;
     }
+
+    if (thumbnail) {
+      try {
+        updated = { ...updated, thumbnail: await updateVideoThumbnail(updated.id, thumbnail, updated.thumbnail) };
+      } catch {
+        // Les dades ja s'han desat: les mostrem i deixem el diàleg obert per tornar a provar la miniatura
+        replaceVideo(updated);
+        setEditingVideo(updated);
+        setVideoActionError('The details were saved, but the thumbnail could not be updated. Please try again.');
+        setVideoActionBusy(false);
+        onVideosChanged?.();
+        return;
+      }
+    }
+
+    replaceVideo(updated);
+    setEditingVideo(null);
+    setVideoActionBusy(false);
+    onVideosChanged?.();
   };
 
   const handleVideoDelete = async () => {

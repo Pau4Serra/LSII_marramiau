@@ -196,6 +196,52 @@ describe('VideoPage owner actions', () => {
     expect(onVideosChanged).toHaveBeenCalledTimes(1);
   });
 
+  it('lets the owner replace the thumbnail used as the player poster', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:new-thumbnail');
+    URL.revokeObjectURL = jest.fn();
+    mockVideoRequests([{ id: 'video-1' }]);
+    jest
+      .mocked(axios.patch)
+      .mockResolvedValueOnce({ data: ownVideo })
+      .mockResolvedValueOnce({ data: { ...ownVideo, thumbnail: '/media/video-1/thumbnail.webp' } });
+    const onVideosChanged = jest.fn();
+    const { container } = render(<VideoPage videoId="video-1" user={user} onVideosChanged={onVideosChanged} />);
+
+    await openAction('Edit details');
+    const file = new File(['webp'], 'cover.webp', { type: 'image/webp' });
+    fireEvent.change(screen.getByLabelText('Choose a new WEBP thumbnail'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const [endpoint, body] = jest.mocked(axios.patch).mock.calls[1];
+    expect(endpoint).toBe('other/videos/video-1/thumbnail');
+    expect(((body as FormData).get('thumbnail') as File).name).toBe(file.name);
+    expect(container.querySelector('video')?.getAttribute('poster')).toMatch(
+      /^development\/video-1\/thumbnail\.webp\?v=\d+$/
+    );
+    expect(onVideosChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the edit dialog open when the thumbnail cannot be replaced', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:new-thumbnail');
+    URL.revokeObjectURL = jest.fn();
+    mockVideoRequests([{ id: 'video-1' }]);
+    jest.mocked(axios.patch).mockResolvedValueOnce({ data: ownVideo }).mockRejectedValueOnce(new Error('Bad gateway'));
+    render(<VideoPage videoId="video-1" user={user} />);
+
+    await openAction('Edit details');
+    fireEvent.change(screen.getByLabelText('Choose a new WEBP thumbnail'), {
+      target: { files: [new File(['webp'], 'cover.webp', { type: 'image/webp' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The details were saved, but the thumbnail could not be updated. Please try again.'
+    );
+    expect(screen.getByRole('dialog', { name: 'Edit video details' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('lets the owner delete the video and goes back home', async () => {
     mockVideoRequests([{ id: 'video-1' }]);
     jest.mocked(axios.patch).mockResolvedValueOnce({ data: 'Video deleted successfully' });

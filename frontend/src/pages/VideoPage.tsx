@@ -4,7 +4,8 @@ import Navbar from '../components/Navbar';
 import VideoCard from '../components/VideoCard';
 import CommentSection from '../components/CommentSection';
 import VideoActionsMenu from '../components/VideoActionsMenu';
-import { DeleteVideoDialog, EditVideoDialog } from '../components/VideoManageDialogs';
+import { DeleteVideoDialog, EditVideoDialog, VideoDetailsChanges } from '../components/VideoManageDialogs';
+import { updateVideoThumbnail } from '../utils/videoThumbnail';
 import { getEnv } from '../utils/Env';
 import { useAllVideos } from '../useAllVideos';
 import { User } from '../types/user';
@@ -198,7 +199,7 @@ export default function VideoPage({
     setVideoActionError('');
   }, []);
 
-  const saveVideoDetails = async (details: { title: string; description: string }) => {
+  const saveVideoDetails = async ({ thumbnail, ...details }: VideoDetailsChanges) => {
     setVideoActionBusy(true);
     setVideoActionError('');
     try {
@@ -206,13 +207,28 @@ export default function VideoPage({
         withCredentials: true,
       });
       setVideo((current) => (current ? { ...current, ...details, ...response.data } : current));
-      setDialog(null);
-      onVideosChanged?.();
     } catch {
       setVideoActionError('The video details could not be saved. Please try again.');
-    } finally {
       setVideoActionBusy(false);
+      return;
     }
+
+    if (thumbnail) {
+      try {
+        const thumbnailUrl = await updateVideoThumbnail(videoId, thumbnail, video?.thumbnail);
+        setVideo((current) => (current ? { ...current, thumbnail: thumbnailUrl } : current));
+      } catch {
+        // Les dades ja s'han desat: deixem el diàleg obert per tornar a provar la miniatura
+        setVideoActionError('The details were saved, but the thumbnail could not be updated. Please try again.');
+        setVideoActionBusy(false);
+        onVideosChanged?.();
+        return;
+      }
+    }
+
+    setDialog(null);
+    setVideoActionBusy(false);
+    onVideosChanged?.();
   };
 
   const deleteVideo = async () => {
