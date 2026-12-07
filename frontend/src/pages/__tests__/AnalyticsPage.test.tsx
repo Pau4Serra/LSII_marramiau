@@ -70,15 +70,28 @@ const viewsResponse = (trackingStartedAt = '2020-01-01T00:00:00Z') => ({
   ],
 });
 
+const likesResponse = {
+  videoId: 'video-1',
+  timezone: 'UTC',
+  points: [
+    { date: '2026-12-01', likes: 2 },
+    { date: '2026-12-02', likes: 0 },
+    { date: '2026-12-03', likes: 4 },
+  ],
+};
+
 // Respon segons l'endpoint; cada clau permet forçar un error o una resposta diferent
 const mockRequests = ({
   summaries = [summary] as unknown[],
   views = viewsResponse() as unknown,
   viewsFail = false,
+  likesFail = false,
 } = {}) => {
   jest.mocked(axios.get).mockImplementation((url: string) => {
     if (url.endsWith('/users/me/video-analytics')) return Promise.resolve({ data: summaries });
     if (url.endsWith('/views')) return viewsFail ? Promise.reject(new Error('fail')) : Promise.resolve({ data: views });
+    if (url.endsWith('/likes'))
+      return likesFail ? Promise.reject(new Error('fail')) : Promise.resolve({ data: likesResponse });
     if (url.endsWith('/comments')) return Promise.resolve({ data: comments });
     return Promise.reject(new Error(`Unexpected ${url}`));
   });
@@ -117,6 +130,10 @@ describe('AnalyticsPage', () => {
       params: { from: isoDay(from), to: isoDay(tomorrow), timezone: expect.any(String) },
       withCredentials: true,
     });
+    expect(axios.get).toHaveBeenCalledWith('other/users/me/video-analytics/video-1/likes', {
+      params: { from: isoDay(from), to: isoDay(tomorrow), timezone: expect.any(String) },
+      withCredentials: true,
+    });
     expect(axios.get).toHaveBeenCalledWith('other/users/me/video-analytics', { withCredentials: true });
 
     fireEvent.change(screen.getByRole('combobox', { name: 'Period' }), { target: { value: '7' } });
@@ -144,17 +161,31 @@ describe('AnalyticsPage', () => {
     expect(screen.getByRole('tab', { name: /Comments/ })).toHaveTextContent('2 in the last 28 days');
   });
 
-  it('explains that daily likes are not available yet', async () => {
+  it('switches to the likes tab and shows the daily likes chart', async () => {
     mockRequests();
     render(<AnalyticsPage videoId="video-1" user={user} />);
     await screen.findByRole('img', { name: /views per day/ });
 
     fireEvent.click(screen.getByRole('tab', { name: /Likes/ }));
 
+    expect(screen.getByRole('tab', { name: /Likes/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('main')).toHaveClass('analytics-page--likes');
-    expect(screen.getByText(/Daily likes are not available yet. This video has 9 likes in total./)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Likes per day' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /likes per day .*6 likes in total/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Likes/ })).toHaveTextContent('6 in the last 28 days');
+    expect(screen.getByText(/Only likes with a recorded date are shown per day/)).toBeInTheDocument();
+  });
+
+  it('shows an error when the daily likes cannot be loaded', async () => {
+    mockRequests({ likesFail: true });
+    render(<AnalyticsPage videoId="video-1" user={user} />);
+    await screen.findByRole('img', { name: /views per day/ });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Likes/ }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Daily likes could not be loaded.');
     expect(screen.getByRole('tab', { name: /Likes/ })).toHaveTextContent('Total since upload');
-    expect(screen.queryByRole('img', { name: /per day/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Only likes with a recorded date/)).not.toBeInTheDocument();
   });
 
   it('shows the video overview and opens the video', async () => {
