@@ -3,7 +3,13 @@ import axios from 'axios';
 import Navbar from '../components/Navbar';
 import AnalyticsChart from '../components/AnalyticsChart';
 import { formatChartDate } from '../utils/chartDate';
-import { ChartPoint, VideoAnalyticsSummary, VideoStatus, VideoViewsResponse } from '../types/analytics';
+import {
+  ChartPoint,
+  VideoAnalyticsSummary,
+  VideoLikesResponse,
+  VideoStatus,
+  VideoViewsResponse,
+} from '../types/analytics';
 import { Comment } from '../types/comment';
 import { User } from '../types/user';
 import { getEnv } from '../utils/Env';
@@ -96,6 +102,8 @@ export default function AnalyticsPage({
   const [summaryError, setSummaryError] = useState('');
   const [views, setViews] = useState<VideoViewsResponse | null>(null);
   const [viewsError, setViewsError] = useState('');
+  const [likes, setLikes] = useState<VideoLikesResponse | null>(null);
+  const [likesError, setLikesError] = useState('');
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [commentsError, setCommentsError] = useState('');
   const [seriesLoading, setSeriesLoading] = useState(true);
@@ -137,11 +145,13 @@ export default function AnalyticsPage({
     let active = true;
     setSeriesLoading(true);
     setViewsError('');
+    setLikesError('');
     setCommentsError('');
+    const seriesParams = { from: range.from, to: range.to, timezone: browserTimezone() };
 
     const fetchViews = axios
       .get<VideoViewsResponse>(`${getEnv().API_BASE_URL}/users/me/video-analytics/${videoId}/views`, {
-        params: { from: range.from, to: range.to, timezone: browserTimezone() },
+        params: seriesParams,
         withCredentials: true,
       })
       .then((response) => {
@@ -149,6 +159,18 @@ export default function AnalyticsPage({
       })
       .catch(() => {
         if (active) setViewsError('Daily views could not be loaded.');
+      });
+
+    const fetchLikes = axios
+      .get<VideoLikesResponse>(`${getEnv().API_BASE_URL}/users/me/video-analytics/${videoId}/likes`, {
+        params: seriesParams,
+        withCredentials: true,
+      })
+      .then((response) => {
+        if (active) setLikes(response.data);
+      })
+      .catch(() => {
+        if (active) setLikesError('Daily likes could not be loaded.');
       });
 
     const fetchComments = axios
@@ -160,7 +182,7 @@ export default function AnalyticsPage({
         if (active) setCommentsError('Daily comments could not be loaded.');
       });
 
-    Promise.all([fetchViews, fetchComments]).finally(() => {
+    Promise.all([fetchViews, fetchLikes, fetchComments]).finally(() => {
       if (active) setSeriesLoading(false);
     });
 
@@ -172,6 +194,10 @@ export default function AnalyticsPage({
   const viewPoints = useMemo<ChartPoint[]>(
     () => (views ? views.points.map((point) => ({ date: point.date, value: point.views })) : []),
     [views]
+  );
+  const likePoints = useMemo<ChartPoint[]>(
+    () => (likes ? likes.points.map((point) => ({ date: point.date, value: point.likes })) : []),
+    [likes]
   );
   const commentPoints = useMemo(
     () => (comments ? countCommentsByDay(comments, range.dates) : []),
@@ -186,7 +212,7 @@ export default function AnalyticsPage({
   };
   const periodTotals: Record<Metric, number | null> = {
     views: views ? periodTotal(viewPoints) : null,
-    likes: null,
+    likes: likes ? periodTotal(likePoints) : null,
     comments: comments ? periodTotal(commentPoints) : null,
   };
 
@@ -197,23 +223,11 @@ export default function AnalyticsPage({
 
   const renderChart = () => {
     if (seriesLoading) return <p role="status">Loading chart...</p>;
-    if (metric === 'likes') {
-      return (
-        <p className="analytics-chart-empty">
-          Daily likes are not available yet. This video has {formatNumber(totals.likes)}{' '}
-          {totals.likes === 1 ? 'like' : 'likes'} in total.
-        </p>
-      );
-    }
-    const error = metric === 'views' ? viewsError : commentsError;
+    const errors: Record<Metric, string> = { views: viewsError, likes: likesError, comments: commentsError };
+    const series: Record<Metric, ChartPoint[]> = { views: viewPoints, likes: likePoints, comments: commentPoints };
+    const error = errors[metric];
     if (error) return <p role="alert">{error}</p>;
-    return (
-      <AnalyticsChart
-        points={metric === 'views' ? viewPoints : commentPoints}
-        unit={selected.unit}
-        unitPlural={`${selected.unit}s`}
-      />
-    );
+    return <AnalyticsChart points={series[metric]} unit={selected.unit} unitPlural={`${selected.unit}s`} />;
   };
 
   return (
@@ -309,6 +323,11 @@ export default function AnalyticsPage({
             >
               <h2>{selected.label} per day</h2>
               {renderChart()}
+              {metric === 'likes' && !seriesLoading && !likesError && (
+                <p className="analytics-note">
+                  Only likes with a recorded date are shown per day, so older likes may only count in the total.
+                </p>
+              )}
               {showTrackingNote && (
                 <p className="analytics-note">
                   Daily views are recorded since {formatChartDate(trackingStart)}. Earlier days may show 0 even if the

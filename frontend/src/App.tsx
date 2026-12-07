@@ -225,10 +225,10 @@ function App() {
   return (
     <div className={`App${darkMode ? ' App--dark' : ''}`}>
       {!startupReady ? (
-        <main className="startup-loading" role="status" aria-label="Loading your videos">
+        <main className="startup-loading" role="status" aria-label="Loading videos">
           <LogoLoader />
           <p>
-            Loading your videos, this may take a while
+            Loading videos, this may take a while
             <span className="startup-loading__dot" aria-hidden="true">
               .
             </span>

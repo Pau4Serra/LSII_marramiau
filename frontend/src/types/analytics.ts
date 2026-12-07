@@ -25,6 +25,18 @@ export interface VideoViewsResponse {
   points: DailyViewsPoint[];
 }
 
+export interface DailyLikesPoint {
+  date: string;
+  likes: number;
+}
+
+// Likes diaris (GET /users/me/video-analytics/{videoId}/likes)
+export interface VideoLikesResponse {
+  videoId: string;
+  timezone: string;
+  points: DailyLikesPoint[];
+}
+
 export interface ChartPoint {
   date: string;
   value: number;
