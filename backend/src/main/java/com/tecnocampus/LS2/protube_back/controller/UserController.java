@@ -10,6 +10,7 @@ import com.tecnocampus.LS2.protube_back.services.WatchHistoryService;
 import com.tecnocampus.LS2.protube_back.services.VideoAnalyticsService;
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.WatchHistoryResponseDTO;
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.VideoViewsResponseDTO;
+import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.VideoLikesResponseDTO;
 import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +51,15 @@ public class UserController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "Europe/Madrid") String timezone) {
         return videoAnalyticsService.get(videoId, user.getSubject(), from, to, timezone);
+    }
+
+    @GetMapping("/me/video-analytics/{videoId}/likes")
+    public VideoLikesResponseDTO getVideoLikes(@AuthenticationPrincipal OidcUser user,
+            @PathVariable UUID videoId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "Europe/Madrid") String timezone) {
+        return videoAnalyticsService.getLikes(videoId, user.getSubject(), from, to, timezone);
     }
 
     @GetMapping("/me")

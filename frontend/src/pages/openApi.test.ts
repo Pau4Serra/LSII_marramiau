@@ -41,6 +41,8 @@ it('keeps response schemas aligned with the backend DTO fields', () => {
     WatchHistoryEntry: 'WatchHistoryEntry',
     VideoViews: 'VideoViews',
     DailyViews: 'DailyViews',
+    VideoLikes: 'VideoLikes',
+    DailyLikes: 'DailyLikes',
   })) {
     const source = readFileSync(resolve(javaRoot, `model/dto/ResponseDTO/${dto}ResponseDTO.java`), 'utf8').replace(
       /\/\/[^\n]*/g,
