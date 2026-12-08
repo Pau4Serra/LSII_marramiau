@@ -12,8 +12,8 @@ const mockVideos = [
   { id: 2, title: 'Segon vídeo' },
 ];
 
-// Respon segons la URL: /users/me falla (sense sessió), /videos retorna el llistat i /videos/search/... la cerca
-const mockGet = (searchResults: unknown[]) => {
+// /users/me falla (sense sessió) i /videos retorna el catàleg complet per filtrar al frontend.
+const mockGet = (videos: unknown[] = mockVideos) => {
   jest.mocked(axios.get).mockImplementation((url: string) => {
     if (url.endsWith('/users/me')) {
       return Promise.reject(new Error('Unauthorized'));
@@ -21,10 +21,7 @@ const mockGet = (searchResults: unknown[]) => {
     if (url.endsWith('/startup/status')) {
       return Promise.resolve({ status: 200, data: { ready: true } });
     }
-    if (url.includes('/videos/search/')) {
-      return Promise.resolve({ status: 200, data: searchResults });
-    }
-    return Promise.resolve({ status: 200, data: mockVideos });
+    return Promise.resolve({ status: 200, data: videos });
   });
 };
 
@@ -106,7 +103,7 @@ describe('App search results', () => {
   });
 
   it('shows the empty state with the searched term when the search returns no videos', async () => {
-    mockGet([]);
+    mockGet();
     render(<App />);
     expect(await screen.findByText('Primer vídeo')).toBeInTheDocument();
 
@@ -116,7 +113,7 @@ describe('App search results', () => {
     expect(screen.getByText('"zzzz"')).toBeInTheDocument();
     expect(screen.queryByText('Primer vídeo')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Videos Grid' })).not.toBeInTheDocument();
-    expect(axios.get).toHaveBeenCalledWith(expect.stringMatching(/\/videos\/search\/zzzz$/));
+    expect(axios.get).toHaveBeenLastCalledWith(expect.stringMatching(/\/videos$/));
   });
 
   it('keeps the loading page visible until startup is ready, then loads videos', async () => {
@@ -151,7 +148,7 @@ describe('App search results', () => {
   });
 
   it('keeps showing the video grid when the search returns videos', async () => {
-    mockGet([{ id: 3, title: 'Resultat de cerca' }]);
+    mockGet([...mockVideos, { id: 3, title: 'Resultat de cerca' }]);
     render(<App />);
     await screen.findByText('Primer vídeo');
 
@@ -162,7 +159,7 @@ describe('App search results', () => {
   });
 
   it('goes back to the grid after an empty search when searching with an empty term', async () => {
-    mockGet([]);
+    mockGet();
     render(<App />);
     await screen.findByText('Primer vídeo');
 
@@ -173,5 +170,22 @@ describe('App search results', () => {
 
     await waitFor(() => expect(screen.getByText('Primer vídeo')).toBeInTheDocument());
     expect(screen.queryByRole('heading', { name: 'No videos found' })).not.toBeInTheDocument();
+  });
+
+  it('matches video tags and descriptions', async () => {
+    mockGet([
+      { id: 1, title: 'A video', tags: ['cats'], description: 'A playful story' },
+      { id: 2, title: 'Another video', tags: ['travel'], description: 'About the ocean' },
+    ]);
+    render(<App />);
+    await screen.findByText('A video');
+
+    search('cats');
+    expect(await screen.findByText('A video')).toBeInTheDocument();
+    expect(screen.queryByText('Another video')).not.toBeInTheDocument();
+
+    search('ocean');
+    expect(await screen.findByText('Another video')).toBeInTheDocument();
+    expect(screen.queryByText('A video')).not.toBeInTheDocument();
   });
 });
