@@ -19,6 +19,8 @@ import axios from 'axios';
 
 const THEME_STORAGE_KEY = 'protube-dark-mode';
 const STARTUP_POLL_INTERVAL_MS = 200;
+const STARTUP_RETRY_INTERVAL_MS = 1000;
+const STARTUP_REQUEST_TIMEOUT_MS = 10000;
 
 function HomePage({
   user,
@@ -85,8 +87,7 @@ function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem(THEME_STORAGE_KEY) === 'true');
   const [startupReady, setStartupReady] = useState(false);
-  const { value: videos, loading, searchQuery, searchVideos, category, filterByCategory } =
-    useAllVideos(startupReady);
+  const { value: videos, loading, searchQuery, searchVideos, category, filterByCategory } = useAllVideos(startupReady);
 
   useEffect(() => {
     localStorage.setItem(THEME_STORAGE_KEY, String(darkMode));
@@ -100,29 +101,37 @@ function App() {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     const checkStartupStatus = async () => {
+      let retryDelay = STARTUP_POLL_INTERVAL_MS;
       try {
-        const response = await axios.get<{ ready: boolean }>(`${getEnv().API_BASE_URL}/startup/status`);
+        const response = await axios.get<{ ready: boolean }>(`${getEnv().API_BASE_URL}/startup/status`, {
+          timeout: STARTUP_REQUEST_TIMEOUT_MS,
+          signal: controller.signal,
+        });
         if (cancelled) return;
 
         if (response.data.ready) {
           setStartupReady(true);
           return;
         }
-
-        timeoutId = setTimeout(checkStartupStatus, STARTUP_POLL_INTERVAL_MS);
       } catch (error) {
         if (cancelled) return;
         console.error('Could not check backend startup status.', error);
+        retryDelay = STARTUP_RETRY_INTERVAL_MS;
       }
+
+      // Un error transitori no ha d'aturar la comprovació i deixar el loader bloquejat.
+      timeoutId = setTimeout(checkStartupStatus, retryDelay);
     };
 
     checkStartupStatus();
     return () => {
       cancelled = true;
       if (timeoutId !== undefined) clearTimeout(timeoutId);
+      controller.abort();
     };
   }, []);
 

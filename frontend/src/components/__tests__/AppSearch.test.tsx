@@ -129,7 +129,7 @@ describe('App search results', () => {
 
     try {
       render(<App />);
-      expect(screen.getByRole('status')).toHaveAccessibleName('Loading your videos');
+      expect(screen.getByRole('status')).toHaveAccessibleName('Loading videos');
       expect(within(screen.getByRole('status')).getByTestId('logo-loader')).toBeInTheDocument();
       expect(axios.get).not.toHaveBeenCalledWith(expect.stringMatching(/\/videos$/));
 
