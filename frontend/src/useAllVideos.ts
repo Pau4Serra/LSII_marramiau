@@ -13,6 +13,8 @@ const ALL_VIDEOS_URL = `${getEnv().API_BASE_URL}/videos`;
 interface ApiVideo {
   id: string | number;
   title: string;
+  description?: string;
+  tags?: string[];
   thumbnail?: string;
   channelName?: string;
   viewsCount?: number | string;
@@ -21,10 +23,16 @@ interface ApiVideo {
   categories?: string[];
 }
 
+interface SearchableVideo extends Video {
+  description?: string;
+  tags?: string[];
+  categories?: string[];
+}
+
 /**
  * Normalitza el llistat de vídeos rebut de l'API per adaptar-lo al tipus Video del frontend.
  */
-const normalizeVideos = (data: (string | ApiVideo)[]): Video[] => {
+const normalizeVideos = (data: (string | ApiVideo)[]): SearchableVideo[] => {
   return data.map((item: string | ApiVideo, idx: number) => {
     if (typeof item === 'string') {
       return { id: idx, title: item };
@@ -33,6 +41,8 @@ const normalizeVideos = (data: (string | ApiVideo)[]): Video[] => {
     return {
       id: item.id,
       title: item.title,
+      description: item.description,
+      tags: item.tags,
       thumbnail: item.thumbnail,
       channelName: item.channelName,
       viewsCount: item.viewsCount,
@@ -66,14 +76,22 @@ export function useAllVideos(enabled = true) {
     const requestId = ++requestIdRef.current;
     try {
       setLoading('loading');
-      // Si hi ha terme de cerca, consulta a l'endpoint de cerca (/search/{query}); altrament, consulta el llistat complet (/videos)
-      const baseUrl = query ? `${ALL_VIDEOS_URL}/search/${encodeURIComponent(query)}` : ALL_VIDEOS_URL;
-      const url = selectedCategory ? `${baseUrl}?category=${encodeURIComponent(selectedCategory)}` : baseUrl;
+      const url = selectedCategory
+        ? `${ALL_VIDEOS_URL}?category=${encodeURIComponent(selectedCategory)}`
+        : ALL_VIDEOS_URL;
 
       const response = await axios.get(url);
       if (requestId !== requestIdRef.current) return;
       if (response.status === 200 && Array.isArray(response.data)) {
-        const videos = normalizeVideos(response.data);
+        const allVideos = normalizeVideos(response.data);
+        const normalizedQuery = query.toLocaleLowerCase();
+        const videos = normalizedQuery
+          ? allVideos.filter((video) =>
+              [video.title, video.description, ...(video.tags ?? []), ...(video.categories ?? [])].some(
+                (field) => field?.toLocaleLowerCase().includes(normalizedQuery)
+              )
+            )
+          : allVideos;
         // Sense cerca, l'ordre és aleatori però estable durant la sessió (el backend no garanteix cap ordre);
         // amb cerca es manté l'ordre de resultats del backend
         setValue(query ? videos : shuffleVideos(videos));
