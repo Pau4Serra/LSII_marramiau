@@ -9,7 +9,13 @@ jest.mock('axios');
 
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
-const user: User = { id: 'user-1', name: 'Taylor', email: 'taylor@example.com' };
+const user: User = {
+  id: 'user-1',
+  name: 'Taylor',
+  channelName: 'Taylor Channel',
+  subscribers: 0,
+  email: 'taylor@example.com',
+};
 
 const makeComment = (id: string, content: string): Comment => ({
   id,

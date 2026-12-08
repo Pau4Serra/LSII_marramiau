@@ -44,6 +44,7 @@ export default function ProfilePage({
 }: ProfilePageProps) {
   const [name, setName] = useState(user?.name ?? '');
   const [lastname, setLastname] = useState(user?.lastname ?? '');
+  const [channelName, setChannelName] = useState(user?.channelName ?? '');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -63,6 +64,7 @@ export default function ProfilePage({
   useEffect(() => {
     setName(user?.name ?? '');
     setLastname(user?.lastname ?? '');
+    setChannelName(user?.channelName ?? '');
   }, [user]);
 
   useEffect(() => {
@@ -209,19 +211,21 @@ export default function ProfilePage({
       const response = await axios.patch<User>(
         `${getEnv().API_BASE_URL}/users/${user.id}`,
         {
-          ...user,
           name: name.trim(),
           lastname: lastname.trim(),
+          channelName: channelName.trim(),
         },
         { withCredentials: true }
       );
       saveProfile(user.id, {
-        name: response.data.name,
+        name: response.data.name ?? '',
         lastname: response.data.lastname ?? '',
+        channelName: response.data.channelName,
       });
       onProfileUpdate(response.data);
-      setName(response.data.name);
+      setName(response.data.name ?? '');
       setLastname(response.data.lastname ?? '');
+      setChannelName(response.data.channelName);
       setSaved(true);
     } catch {
       setSaveError('Your profile could not be saved. Please try again.');
@@ -267,7 +271,7 @@ export default function ProfilePage({
                   name="name"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  required
+                  maxLength={255}
                 />
                 <label htmlFor="profile-lastname">Surname</label>
                 <input
@@ -275,8 +279,19 @@ export default function ProfilePage({
                   name="lastname"
                   value={lastname}
                   onChange={(event) => setLastname(event.target.value)}
+                  maxLength={255}
+                />
+                <label htmlFor="profile-channel-name">Channel name</label>
+                <input
+                  id="profile-channel-name"
+                  name="channelName"
+                  value={channelName}
+                  onChange={(event) => setChannelName(event.target.value)}
+                  maxLength={255}
+                  pattern=".*\S.*"
                   required
                 />
+                <p>{user.subscribers ?? 0} subscribers</p>
                 <button type="submit" className="profile-primary-button" disabled={saving}>
                   {saving ? 'Saving...' : 'Save changes'}
                 </button>

@@ -149,13 +149,14 @@ function App() {
           return;
         }
 
-        const restoredUser = { ...response.data, ...savedProfile };
+        // The backend owns channel and subscriber data; do not overwrite it with an older local profile.
+        const restoredUser = { ...response.data, name: savedProfile.name, lastname: savedProfile.lastname };
         setCurrentUser(restoredUser);
         if (response.data.name !== savedProfile.name || (response.data.lastname ?? '') !== savedProfile.lastname) {
           try {
             const restored = await axios.patch<User>(
               `${getEnv().API_BASE_URL}/users/${response.data.id}`,
-              restoredUser,
+              { name: restoredUser.name, lastname: restoredUser.lastname ?? '' },
               { withCredentials: true }
             );
             setCurrentUser(restored.data);
@@ -215,7 +216,10 @@ function App() {
     handleProfileClick();
   };
 
-  const handleProfileUpdate = (updatedUser: User) => setCurrentUser(updatedUser);
+  const handleProfileUpdate = (updatedUser: User) => {
+    setCurrentUser(updatedUser);
+    if (updatedUser.channelName !== currentUser?.channelName) searchVideos(searchQuery);
+  };
 
   const handleLogout = () => {
     setCurrentUser(null);

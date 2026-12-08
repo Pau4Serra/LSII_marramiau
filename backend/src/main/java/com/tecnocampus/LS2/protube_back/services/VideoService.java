@@ -146,6 +146,15 @@ public class VideoService {
                 .stream().filter(this::isAvailable).map(this::mapToResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<PublicVideoResponseDTO> getUserVideos(UUID userId) {
+        if (!userRepository.existsById(userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+        return videoRepository.findByChannel_IdAndStatus(userId, VideoStatus.ACTIVE)
+                .stream().filter(this::isAvailable).map(this::mapToResponse).toList();
+    }
+
     // GET VIDEO BY ID
 
     @Transactional(readOnly = true)
@@ -282,7 +291,7 @@ public class VideoService {
             video.getDuration(),
             video.getDescription(),
             urls.thumbnailUrl(),
-            video.getChannel().getName(),
+            video.getChannel().getChannelName(),
             video.getViewCount(),
             video.getLikeCount(),
             video.getCategories().stream().map(Category::getId).toList(),

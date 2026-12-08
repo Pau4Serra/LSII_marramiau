@@ -1,16 +1,13 @@
 package com.tecnocampus.LS2.protube_back.controller;
 
 
-import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.PublicVideoResponseDTO;
-import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.UserResponseDTO;
-import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.VideoAnalyticsResponseDTO;
+import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.*;
+import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.UpdateUserRequestDTO;
+import jakarta.validation.Valid;
 import com.tecnocampus.LS2.protube_back.services.UserService;
 import com.tecnocampus.LS2.protube_back.services.VideoService;
 import com.tecnocampus.LS2.protube_back.services.WatchHistoryService;
 import com.tecnocampus.LS2.protube_back.services.VideoAnalyticsService;
-import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.WatchHistoryResponseDTO;
-import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.VideoViewsResponseDTO;
-import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.VideoLikesResponseDTO;
 import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,13 +79,24 @@ public class UserController {
         return videoService.getAnalytics(oidcUser.getSubject());
     }
 
+    @GetMapping("/{userId}")
+    public PublicUserResponseDTO getUserProfile(@PathVariable UUID userId) {
+        return userService.getProfile(userId);
+    }
+
+    @GetMapping("/{userId}/videos")
+    public List<PublicVideoResponseDTO> getUserVideos(@PathVariable UUID userId) {
+        return videoService.getUserVideos(userId);
+    }
+
     @PatchMapping("/{userId}")
-    public UserResponseDTO updateUser(@PathVariable UUID userId, @RequestBody UserResponseDTO userResponseDTO) {
-        return userService.update(userId, userResponseDTO);
+    public UserResponseDTO updateUser(@PathVariable UUID userId, @Valid @RequestBody UpdateUserRequestDTO updateRequest,
+                                      @AuthenticationPrincipal OidcUser oidcUser) {
+        return userService.update(userId, updateRequest, oidcUser == null ? null : oidcUser.getSubject());
     }
 
     @PatchMapping("/{userId}/darkMode")
-    public void changeDarkMode(@PathVariable UUID userId) {
-        userService.changeDarkMode(userId);
+    public void changeDarkMode(@PathVariable UUID userId, @AuthenticationPrincipal OidcUser oidcUser) {
+        userService.changeDarkMode(userId, oidcUser == null ? null : oidcUser.getSubject());
     }
 }

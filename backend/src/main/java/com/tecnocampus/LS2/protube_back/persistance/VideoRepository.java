@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -67,6 +68,8 @@ public interface VideoRepository extends JpaRepository<Video, UUID> {
             order by v.uploadDate desc, v.id
             """)
     List<VideoAnalytics> getAnalyticsByOwner(String subject);
+
+    List<Video> findByChannel_IdAndStatus(UUID userId, VideoStatus videoStatus);
 
     interface VideoAnalytics {
         UUID getId();

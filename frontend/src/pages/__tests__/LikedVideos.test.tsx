@@ -9,6 +9,8 @@ jest.mock('axios');
 const user: User = {
   id: 'user-1',
   name: 'Taylor',
+  channelName: 'Taylor Channel',
+  subscribers: 0,
   email: 'taylor@example.com',
 };
 

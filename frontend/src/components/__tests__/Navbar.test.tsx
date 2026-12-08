@@ -62,6 +62,8 @@ describe('Navbar component', () => {
     const mockUser: User = {
       id: '123',
       name: 'John Doe',
+      channelName: 'John Channel',
+      subscribers: 0,
       email: 'john@example.com',
       pictureUrl: 'https://example.com/avatar.jpg',
     };
@@ -80,6 +82,8 @@ describe('Navbar component', () => {
     const mockUser: User = {
       id: '123',
       name: 'John',
+      channelName: 'John Channel',
+      subscribers: 0,
       email: 'john@example.com',
       pictureUrl: 'https://example.com/avatar.jpg',
     };
@@ -94,6 +98,8 @@ describe('Navbar component', () => {
     const mockUser: User = {
       id: '456',
       name: 'Jane Doe',
+      channelName: 'Jane Channel',
+      subscribers: 0,
       email: 'jane@example.com',
     };
 

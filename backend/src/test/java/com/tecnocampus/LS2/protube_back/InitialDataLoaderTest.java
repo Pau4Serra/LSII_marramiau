@@ -77,7 +77,7 @@ class InitialDataLoaderTest {
         ObjectNode json = (ObjectNode) mapper.readTree("""
                 {"id":0,"title":"L'estiu 🎬","duration":25.4,"timestamp":1600000000,
                  "meta":{"channel":"Canal","description":"Descripció","view_count":3000000000,
-                         "like_count":7,"categories":["Music"],
+                         "like_count":7,"channel_follower_count":12000,"categories":["Music"],
                          "comments":[{"text":"Molt bé!","author":"Anna","timestamp":1600000001,"like_count":4}]}}
                 """);
         json.put("id", number);
@@ -105,6 +105,8 @@ class InitialDataLoaderTest {
         assertEquals(3_000_000_000L, video.getViewCount());
         assertEquals(25, video.getDuration());
         assertEquals("Canal", video.getChannel().getName());
+        assertEquals("Canal", video.getChannel().getChannelName());
+        assertEquals(12000, video.getChannel().getSubscribers());
         assertEquals("MUSIC", video.getCategories().getFirst().getId().name());
         var comment = comments.findByVideo_IdAndParentIsNullOrderByCreatedAtDesc(id).getFirst();
         assertEquals("Anna", comment.getAuthorDisplayName());
@@ -119,11 +121,15 @@ class InitialDataLoaderTest {
         var video = videos.findAll().getFirst();
         video.setTitle("Edited by user");
         video.setLikeCount(99);
+        video.getChannel().setSubscribers(12345);
+        video.getChannel().setChannelName("Edited channel");
         loader.run(null);
         assertEquals(1, videos.count());
         assertEquals(1, comments.count());
         assertEquals("Edited by user", video.getTitle());
         assertEquals(99, video.getLikeCount());
+        assertEquals(12000, video.getChannel().getSubscribers());
+        assertEquals("Edited channel", video.getChannel().getChannelName());
         video.setStatus(VideoStatus.REMOVED);
         loader.run(null);
         assertEquals(VideoStatus.REMOVED, videos.findById(video.getId()).orElseThrow().getStatus());
@@ -145,6 +151,40 @@ class InitialDataLoaderTest {
         assertArrayEquals(new byte[]{8, 9}, Files.readAllBytes(root.resolve("uploads/" + video.getId() + "/thumbnail.webp")));
         assertArrayEquals(new byte[]{2, 0}, Files.readAllBytes(store().resolve("0.webp")));
         assertEquals(1, videos.count());
+    }
+
+    @Test
+    void synchronizesSubscribersForExistingCatalogVideosAndChannelsWithoutResettingUnknownCounts() throws Exception {
+        var json = triplet(0);
+        loader.run(null);
+        var channel = videos.findAll().getFirst().getChannel();
+        channel.setSubscribers(0); // A catalog channel that predates V12.
+        entityManager.flush();
+        entityManager.clear();
+        loader.run(null);
+        assertEquals(12000, users.findById(channel.getId()).orElseThrow().getSubscribers());
+        assertEquals(1, videos.count());
+        ((ObjectNode) json.get("meta")).putNull("channel_follower_count");
+        mapper.writeValue(store().resolve("0.json").toFile(), json);
+        loader.run(null);
+        assertEquals(12000, users.findById(channel.getId()).orElseThrow().getSubscribers());
+        ((ObjectNode) json.get("meta")).put("channel_follower_count", 0);
+        mapper.writeValue(store().resolve("0.json").toFile(), json);
+        loader.run(null);
+        assertEquals(0, users.findById(channel.getId()).orElseThrow().getSubscribers());
+    }
+
+    @Test
+    void usesLargestKnownSnapshotForSharedCatalogChannelsRegardlessOfFilenameOrder() throws Exception {
+        triplet(0);
+        loader.run(null);
+        var json = triplet(1);
+        ((ObjectNode) json.get("meta")).put("channel_follower_count", 100);
+        mapper.writeValue(store().resolve("1.json").toFile(), json);
+        loader.run(null);
+        assertEquals(1, users.count());
+        assertEquals(2, videos.count());
+        assertEquals(12000, users.findAll().getFirst().getSubscribers());
     }
 
     @Test
@@ -229,7 +269,7 @@ class InitialDataLoaderTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"title", "channel", "duration", "timestamp", "view_count", "categories", "tags", "blank_tag", "long_tag", "non_text_tag", "comments", "comment_author", "root"})
+    @ValueSource(strings = {"title", "channel", "duration", "timestamp", "view_count", "negative_subscribers", "overflow_subscribers", "text_subscribers", "categories", "tags", "blank_tag", "long_tag", "non_text_tag", "comments", "comment_author", "root"})
     void skipsInvalidMetadataWithoutWritingPartialRows(String field) throws Exception {
         var json = triplet(0);
         var meta = (ObjectNode) json.get("meta");
@@ -239,6 +279,9 @@ class InitialDataLoaderTest {
             case "duration" -> json.put("duration", 0);
             case "timestamp" -> json.remove("timestamp");
             case "view_count" -> meta.put("view_count", -1);
+            case "negative_subscribers" -> meta.put("channel_follower_count", -1);
+            case "overflow_subscribers" -> meta.put("channel_follower_count", 2147483648L);
+            case "text_subscribers" -> meta.put("channel_follower_count", "invalid");
             case "categories" -> meta.put("categories", "not an array");
             case "tags" -> meta.put("tags", "not an array");
             case "blank_tag" -> meta.putArray("tags").add(" ");
@@ -266,11 +309,13 @@ class InitialDataLoaderTest {
         meta.putNull("categories");
         meta.remove("view_count");
         meta.putNull("like_count");
+        meta.remove("channel_follower_count");
         mapper.writeValue(store().resolve("0.json").toFile(), json);
         loader.run(null);
         assertEquals(1, videos.count());
         assertEquals(0, comments.count());
         assertEquals(0L, videos.findAll().getFirst().getViewCount());
+        assertEquals(0, videos.findAll().getFirst().getChannel().getSubscribers());
     }
 
     @Test

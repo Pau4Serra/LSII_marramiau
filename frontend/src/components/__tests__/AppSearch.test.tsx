@@ -41,10 +41,12 @@ describe('App search results', () => {
     const oauthUser = {
       id: 'user-1',
       name: 'OAuth Name',
+      channelName: 'OAuth Channel',
+      subscribers: 25,
       lastname: 'OAuth Surname',
       email: 'user@example.com',
     };
-    const savedProfile = { name: 'Custom Name', lastname: 'Custom Surname' };
+    const savedProfile = { name: 'Custom Name', lastname: 'Custom Surname', channelName: 'Stale local channel' };
     saveProfile(oauthUser.id, savedProfile);
     jest.mocked(axios.get).mockImplementation((url: string) => {
       if (url.endsWith('/startup/status')) {
@@ -55,7 +57,7 @@ describe('App search results', () => {
     });
     jest.mocked(axios.patch).mockResolvedValue({
       status: 200,
-      data: { ...oauthUser, ...savedProfile },
+      data: { ...oauthUser, name: savedProfile.name, lastname: savedProfile.lastname },
     });
     window.history.pushState({}, '', '/profile');
 
@@ -64,11 +66,13 @@ describe('App search results', () => {
     await waitFor(() => {
       expect(axios.patch).toHaveBeenCalledWith(
         'other/users/user-1',
-        { ...oauthUser, ...savedProfile },
+        { name: savedProfile.name, lastname: savedProfile.lastname },
         { withCredentials: true }
       );
     });
     expect(await screen.findByLabelText('Name')).toHaveValue('Custom Name');
+    expect(await screen.findByLabelText('Channel name')).toHaveValue('OAuth Channel');
+    expect(screen.getByText('25 subscribers')).toBeInTheDocument();
   });
 
   it('restores the account theme even when the logged-out theme is different', async () => {

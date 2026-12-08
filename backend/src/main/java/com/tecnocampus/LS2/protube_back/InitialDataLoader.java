@@ -29,6 +29,8 @@ import java.util.ArrayList;
 import java.util.UUID;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 
 @Component
 public class InitialDataLoader implements ApplicationRunner {
@@ -70,11 +72,17 @@ public class InitialDataLoader implements ApplicationRunner {
         if (!oci.isConfigured()) LOG.warn("OCI catalog publication skipped: service key is not configured");
         int inserted = 0, existing = 0, skipped = 0;
         Set<UUID> verifiedOci = new HashSet<>();
+        Map<String, Integer> catalogSubscribers = new HashMap<>();
         try (var files = Files.list(local.storeDirectory())) {
             for (Path json : files.filter(path -> path.toString().endsWith(".json")).sorted().toList()) {
                 Video candidate;
                 try {
-                    candidate = readVideo(json);
+                    CatalogVideo entry = readVideo(json);
+                    candidate = entry.video();
+                    if (entry.subscribers() != null) {
+                        // Several videos may contain snapshots of the same catalog channel.
+                        catalogSubscribers.merge(candidate.getChannel().getGoogleSubject(), entry.subscribers(), Math::max);
+                    }
                 } catch (IOException | IllegalArgumentException | DateTimeException error) {
                     LOG.warn("Skipping initial triplet {}: {}", json.getFileName(), error.getMessage());
                     skipped++;
@@ -123,11 +131,21 @@ public class InitialDataLoader implements ApplicationRunner {
                 inserted++;
             }
         }
+        // Sync even when all videos already exist. Missing/hidden metadata must not reset a known count.
+        catalogSubscribers.forEach((subject, subscribers) -> {
+            User channel = users.findUserByGoogleSubject(subject);
+            if (channel != null && !subscribers.equals(channel.getSubscribers())) {
+                channel.setSubscribers(subscribers);
+                users.save(channel);
+            }
+        });
         LOG.info("Initial catalog: {} inserted, {} existing, {} skipped", inserted, existing, skipped);
         reconciler.reconcile(videos.findAll(), verifiedOci);
     }
 
-    private Video readVideo(Path json) throws IOException {
+    private record CatalogVideo(Video video, Integer subscribers) {}
+
+    private CatalogVideo readVideo(Path json) throws IOException {
         String filename = json.getFileName().toString();
         String stem = filename.substring(0, filename.length() - ".json".length());
         if (!stem.matches("[0-9]+")) {
@@ -173,8 +191,11 @@ public class InitialDataLoader implements ApplicationRunner {
 
         String channelName = text(meta, "channel", 255);
         String channelId = UUID.nameUUIDFromBytes(channelName.getBytes(StandardCharsets.UTF_8)).toString();
+        Integer subscribers = meta.path("channel_follower_count").isMissingNode()
+                || meta.path("channel_follower_count").isNull() ? null
+                : (int) counter(meta, "channel_follower_count", Integer.MAX_VALUE);
         video.setChannel(new User("catalog-channel:" + channelId, channelId + "@catalog.invalid",
-                channelName, null, null, false));
+                channelName, null, channelName, subscribers, null, false));
         for (JsonNode entry : array(meta, "comments")) {
             Comment comment = new Comment();
             comment.setContent(text(entry, "text", Integer.MAX_VALUE));
@@ -185,7 +206,7 @@ public class InitialDataLoader implements ApplicationRunner {
             video.getComments().add(comment);
         }
         video.setId(mediaId(mp4, webp));
-        return video;
+        return new CatalogVideo(video, subscribers);
     }
 
     private static String text(JsonNode node, String field, int maxLength) {

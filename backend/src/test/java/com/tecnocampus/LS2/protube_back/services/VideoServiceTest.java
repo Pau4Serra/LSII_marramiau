@@ -44,6 +44,7 @@ class VideoServiceTest {
         video.setDuration(125);
         var channel = new User();
         channel.setName("Channel");
+        channel.setChannelName("Public channel");
         video.setChannel(channel);
         video.setOciAvailable(true);
         when(media.urls(video.getId())).thenReturn(new UploadResponse(video.getId(),
@@ -55,7 +56,7 @@ class VideoServiceTest {
 
         var response = service.getVideos().getFirst();
         assertEquals("First video", response.title());
-        assertEquals("Channel", response.channelName());
+        assertEquals("Public channel", response.channelName());
         assertEquals(List.of(response), service.findVideosByName(" First "));
         assertEquals(List.of(response), service.findVideosByName(" "));
         assertEquals(Optional.of(response), service.findVideoById(video.getId()));
@@ -70,6 +71,7 @@ class VideoServiceTest {
         when(principal.getSubject()).thenReturn("subject");
         var channel = new User();
         channel.setName("Channel");
+        channel.setChannelName("Channel");
         var file = new MockMultipartFile("file", "video.mp4", "video/mp4", new byte[] {1});
         var thumbnail = new MockMultipartFile("thumbnail", "thumbnail.webp", "image/webp", new byte[] {2});
         when(users.findUserByGoogleSubject("subject")).thenReturn(channel);

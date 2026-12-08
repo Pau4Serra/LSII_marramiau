@@ -34,8 +34,14 @@ public class User {
     @Column(name = "lastname")
     private String lastname;
 
+    @Column(name = "channel_name", nullable = false)
+    private String channelName;
+
     @Column(name = "picture_url", length = 2048)
     private String pictureUrl;
+
+    @Column(name = "subscribers", nullable = false)
+    private Integer subscribers = 0;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -60,6 +66,8 @@ public class User {
 
     @PrePersist
     protected void onCreate() {
+        if (channelName == null || channelName.isBlank()) channelName = defaultChannelName(name, lastname);
+        if (subscribers == null) subscribers = 0;
         Instant now = Instant.now();
         createdAt = now;
         updatedAt = now;
@@ -75,10 +83,22 @@ public class User {
     }
 
     public User(String googleSubject, String email, String name, String lastName, String pictureUrl, boolean dark_mode) {
+        this(googleSubject, email, name, lastName, defaultChannelName(name, lastName), 0, pictureUrl, dark_mode);
+    }
+
+    private static String defaultChannelName(String name, String lastname) {
+        String fullName = ((name == null ? "" : name.strip()) + " "
+                + (lastname == null ? "" : lastname.strip())).strip();
+        return fullName.isEmpty() ? "ProTube user" : fullName.substring(0, Math.min(fullName.length(), 255));
+    }
+
+    public User(String googleSubject, String email, String name, String lastName, String channelName, Integer subscribers, String pictureUrl, boolean dark_mode) {
         this.googleSubject = googleSubject;
         this.email = email;
         this.name = name;
         this.lastname = lastName;
+        this.channelName = channelName == null || channelName.isBlank() ? defaultChannelName(name, lastName) : channelName.strip();
+        this.subscribers = subscribers == null ? 0 : subscribers;
         this.pictureUrl = pictureUrl;
         this.dark_mode = dark_mode;
     }
