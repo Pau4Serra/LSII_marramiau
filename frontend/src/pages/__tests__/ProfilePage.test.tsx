@@ -13,6 +13,8 @@ const user: User = {
   id: 'user-1',
   name: 'Taylor',
   lastname: 'Smith',
+  channelName: 'Taylor Channel',
+  subscribers: 42,
   email: 'taylor@example.com',
 };
 
@@ -55,6 +57,8 @@ describe('ProfilePage', () => {
     expect(screen.getByRole('heading', { name: 'Profile' })).toBeInTheDocument();
     expect(screen.getByLabelText('Name')).toHaveValue('Taylor');
     expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
+    expect(screen.getByLabelText('Channel name')).toHaveValue('Taylor Channel');
+    expect(screen.getByText('42 subscribers')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Your videos' })).toBeInTheDocument();
     expect(await screen.findByText('My video')).toBeInTheDocument();
     expect(mockedAxios.get).toHaveBeenCalledWith('other/users/me/videos', { withCredentials: true });
@@ -104,7 +108,26 @@ describe('ProfilePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByText('Profile saved.')).toBeInTheDocument();
-    expect(getSavedProfile(user.id)).toEqual({ name: 'Alex', lastname: 'Jones' });
+    expect(getSavedProfile(user.id)).toEqual({ name: 'Alex', lastname: 'Jones', channelName: 'Taylor Channel' });
+    expect(mockedAxios.patch).toHaveBeenCalledWith(
+      'other/users/user-1',
+      { name: 'Alex', lastname: 'Jones', channelName: 'Taylor Channel' },
+      { withCredentials: true }
+    );
+  });
+
+  it('saves the channel name independently from personal names without sending subscribers', async () => {
+    mockedAxios.patch.mockResolvedValueOnce({ data: { ...user, channelName: 'My new channel' } });
+    render(<ProfilePage {...defaultProps} />);
+    fireEvent.change(screen.getByLabelText('Channel name'), { target: { value: ' My new channel ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Profile saved.')).toBeInTheDocument();
+    expect(mockedAxios.patch).toHaveBeenCalledWith(
+      'other/users/user-1',
+      { name: 'Taylor', lastname: 'Smith', channelName: 'My new channel' },
+      { withCredentials: true }
+    );
+    expect(defaultProps.onProfileUpdate).toHaveBeenCalledWith({ ...user, channelName: 'My new channel' });
   });
 
   it('logs out through the backend and notifies the parent', async () => {

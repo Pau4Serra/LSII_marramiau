@@ -31,7 +31,10 @@ public class SecurityConfig {
                 .frameOptions(frame -> frame.sameOrigin())
             )
             .csrf(csrf -> csrf.disable())
+
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/users/me", "/api/users/me/**")
+                .authenticated()
                 .requestMatchers(
                         "/",
                         "/error",
@@ -42,7 +45,6 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(
                         HttpMethod.GET,
-                        "/videos/{videoId}",
                         "/profile",
                         "/upload",
                         "/docs",
@@ -51,11 +53,14 @@ public class SecurityConfig {
                         "/assets/**",
                         "/media/**",
                         "/protube-logo-no-bg.png",
-                        "/api/videos",
-                        "/api/videos/by-tags",
                         "/api/categories",
                         "/api/startup/status",
+                        "/api/users/{userId}",
+                        "/api/videos",
+                        "/api/videos/by-tags",
                         "/api/videos/search/{query}",
+                        "/api/users/{userId}/videos",
+                        "/videos/{videoId}",
                         "/api/videos/{videoId}",
                         "/api/videos/*/comments",
                         "/api/videos/*/like"

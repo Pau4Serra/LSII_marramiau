@@ -1,6 +1,10 @@
 package com.tecnocampus.LS2.protube_back.security;
 
 import com.tecnocampus.LS2.protube_back.services.UserService;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
+import org.springframework.core.io.ClassPathResource;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -65,5 +69,16 @@ class GoogleLoginSuccessHandlerTest {
                         new MockHttpServletRequest(), response, authentication));
 
         assertNull(response.getRedirectedUrl());
+    }
+
+    @Test
+    void requestsOnlyBasicGoogleIdentityScopes() {
+        var yaml = new YamlPropertiesFactoryBean();
+        yaml.setResources(new ClassPathResource("application.yaml"));
+        var properties = yaml.getObject();
+        var scopes = properties.stringPropertyNames().stream()
+                .filter(key -> key.startsWith("spring.security.oauth2.client.registration.google.scope["))
+                .map(properties::getProperty).collect(Collectors.toSet());
+        assertEquals(Set.of("openid", "profile", "email"), scopes);
     }
 }

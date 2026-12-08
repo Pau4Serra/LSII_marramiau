@@ -29,6 +29,7 @@ it('documents every controller operation without obsolete API routes', () => {
 it('keeps response schemas aligned with the backend DTO fields', () => {
   for (const [schema, dto] of Object.entries({
     User: 'User',
+    PublicUser: 'PublicUser',
     Video: 'PublicVideo',
     VideoLike: 'VideoLike',
     VideoAnalytics: 'VideoAnalytics',
@@ -55,6 +56,39 @@ it('keeps response schemas aligned with the backend DTO fields', () => {
     const schemas = spec.components.schemas as Record<string, { properties?: object }>;
     expect(Object.keys(schemas[schema].properties!).sort()).toEqual(fields.sort());
   }
+});
+
+it('documents public channel reads while keeping profile changes and me routes protected', () => {
+  const profile = spec.paths['/api/users/{userId}'].get;
+  const videos = spec.paths['/api/users/{userId}/videos'].get;
+  expect(profile.security).toEqual([]);
+  expect(videos.security).toEqual([]);
+  expect(spec.paths['/api/users/me'].get.security).toEqual([{ session: [] }]);
+  for (const operation of [spec.paths['/api/users/{userId}'].patch, spec.paths['/api/users/{userId}/darkMode'].patch]) {
+    expect(operation.security).toEqual([{ session: [] }]);
+    expect(operation.responses).toHaveProperty('403');
+    expect(operation.responses).toHaveProperty('404');
+  }
+  expect(profile.responses[200].content!['application/json'].schema).toEqual({
+    $ref: '#/components/schemas/PublicUser',
+  });
+  expect(videos.responses[200].content!['application/json'].schema).toEqual({
+    type: 'array',
+    items: { $ref: '#/components/schemas/Video' },
+  });
+  const properties = spec.components.schemas.PublicUser.properties;
+  expect(properties).not.toHaveProperty('email');
+  expect(properties).not.toHaveProperty('googleSubject');
+  expect(properties.subscribers).toEqual({ type: 'integer', format: 'int32', minimum: 0, default: 0 });
+  expect(properties).not.toHaveProperty('name');
+  expect(properties).not.toHaveProperty('lastname');
+  expect(properties.channelName).toEqual({ type: 'string' });
+  expect(profile.responses).toHaveProperty('404');
+  expect(videos.responses).toHaveProperty('404');
+  expect(spec.paths['/api/users/{userId}'].patch.requestBody.content['application/json'].schema).toEqual({
+    $ref: '#/components/schemas/UpdateUser',
+  });
+  expect(spec.components.schemas.UpdateUser.properties).not.toHaveProperty('subscribers');
 });
 
 it('documents thumbnail replacement as a protected WEBP multipart operation', () => {

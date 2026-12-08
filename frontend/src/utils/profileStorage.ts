@@ -1,6 +1,7 @@
 export interface SavedProfile {
   name: string;
   lastname: string;
+  channelName?: string;
 }
 
 const PROFILE_STORAGE_KEY = 'protube-profile:';
@@ -20,7 +21,13 @@ export function getSavedProfile(userId: string): SavedProfile | null {
       'lastname' in parsed &&
       typeof parsed.lastname === 'string'
     ) {
-      return { name: parsed.name, lastname: parsed.lastname };
+      return {
+        name: parsed.name,
+        lastname: parsed.lastname,
+        ...('channelName' in parsed && typeof parsed.channelName === 'string' && parsed.channelName.trim()
+          ? { channelName: parsed.channelName }
+          : {}),
+      };
     }
   } catch {
     localStorage.removeItem(key);

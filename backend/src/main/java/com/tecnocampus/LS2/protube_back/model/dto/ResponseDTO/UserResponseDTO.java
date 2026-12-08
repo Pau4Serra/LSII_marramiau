@@ -8,6 +8,8 @@ public record UserResponseDTO(
     String email,
     String name,
     String lastname,
+    String channelName,
+    Integer subscribers,
     String pictureUrl,
     boolean dark_mode
 ) {}

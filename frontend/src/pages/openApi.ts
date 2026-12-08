@@ -81,6 +81,8 @@ export function getOpenApiSpec() {
         post: {
           tags: ['Sessió'],
           summary: 'Inicia el login amb Google al navegador',
+          description:
+            'Demana només openid, profile i email. No requereix permisos de YouTube ni consulta dades del canal de YouTube. Els comptes nous comencen amb un canal de ProTube basat en nom i cognoms i 0 subscriptors.',
           responses: { 302: response('Redirecció OAuth2') },
         },
       },
@@ -95,7 +97,8 @@ export function getOpenApiSpec() {
         get: {
           tags: ['Sessió'],
           summary: 'Callback OAuth2 gestionat per Spring Security',
-          description: 'Google crida aquesta ruta amb code i state; no s’ha d’invocar manualment.',
+          description:
+            'Google crida aquesta ruta amb code i state; no s’ha d’invocar manualment. Crea o actualitza la identitat de Google sense consultar YouTube i conserva el canal i els subscriptors ja guardats.',
           parameters: ['code', 'state', 'error'].map((name) => ({ name, in: 'query', schema: string })),
           responses: { 302: response('Redirecció després del login o d’un error OAuth2') },
         },
@@ -119,6 +122,8 @@ export function getOpenApiSpec() {
         get: {
           tags: ['Usuaris'],
           summary: 'Consulta el perfil de la sessió actual',
+          description:
+            'Inclou channelName i subscribers guardats a ProTube. El login no sincronitza dades de YouTube: els comptes nous comencen a 0 i els existents conserven el seu recompte.',
           security: session,
           responses: { 200: response('Perfil', ref('User')) },
         },
@@ -224,12 +229,47 @@ export function getOpenApiSpec() {
       },
       '/api/users/{userId}': {
         parameters: [parameter('userId')],
+        get: {
+          tags: ['Usuaris'],
+          summary: 'Consulta el perfil públic d’un usuari per UUID',
+          description:
+            'Retorna el nom del canal, imatge i nombre de subscriptors, sense dades personals i sense requerir sessió. Els canals importats prenen els subscriptors dels JSON; els comptes Google utilitzen el recompte guardat a ProTube, sense sincronització amb YouTube durant el login.',
+          security: [],
+          responses: {
+            200: response('Perfil públic', ref('PublicUser')),
+            400: response('UUID invàlid'),
+            404: response('Usuari no trobat'),
+          },
+        },
         patch: {
           tags: ['Usuaris'],
           summary: 'Actualitza el perfil',
           security: session,
-          requestBody: payload(ref('User')),
-          responses: { 200: response('Perfil actualitzat', ref('User')) },
+          description:
+            'Només el propietari autenticat pot actualitzar nom, cognoms i nom del canal. La propietat es verifica amb la sessió Google, no amb dades enviades al cos. El recompte de subscriptors no és editable des del client.',
+          requestBody: payload(ref('UpdateUser')),
+          responses: {
+            200: response('Perfil actualitzat', ref('User')),
+            302: response('Sense sessió: redirecció al login OAuth2'),
+            400: response('Dades de perfil o UUID invàlids'),
+            403: response('El perfil pertany a un altre usuari'),
+            404: response('Usuari no trobat'),
+          },
+        },
+      },
+      '/api/users/{userId}/videos': {
+        parameters: [parameter('userId')],
+        get: {
+          tags: ['Usuaris'],
+          summary: 'Consulta els vídeos d’un usuari per UUID',
+          description:
+            'Consulta pública, sense requerir sessió, dels vídeos del canal amb estat ACTIVE i disponibles en el mode local o OCI actual. Un usuari existent sense vídeos retorna una llista buida.',
+          security: [],
+          responses: {
+            200: response('Vídeos del canal', array(ref('Video'))),
+            400: response('UUID invàlid'),
+            404: response('Usuari no trobat'),
+          },
         },
       },
       '/api/users/{userId}/darkMode': {
@@ -237,8 +277,15 @@ export function getOpenApiSpec() {
         patch: {
           tags: ['Usuaris'],
           summary: 'Alterna el mode fosc del perfil',
+          description: 'Només el propietari autenticat pot modificar aquesta preferència.',
           security: session,
-          responses: { 200: response('Preferència actualitzada') },
+          responses: {
+            200: response('Preferència actualitzada'),
+            302: response('Sense sessió: redirecció al login OAuth2'),
+            400: response('UUID invàlid'),
+            403: response('El perfil pertany a un altre usuari'),
+            404: response('Usuari no trobat'),
+          },
         },
       },
       '/api/videos': {
@@ -578,14 +625,35 @@ export function getOpenApiSpec() {
         },
         User: {
           type: 'object',
+          required: ['id', 'channelName', 'subscribers'],
           properties: {
             id: uuid,
             googleSubject: string,
             email: string,
-            name: string,
-            lastname: string,
-            pictureUrl: string,
+            name: { ...string, nullable: true },
+            lastname: { ...string, nullable: true },
+            channelName: string,
+            subscribers: { type: 'integer', format: 'int32', minimum: 0, default: 0 },
+            pictureUrl: { ...string, nullable: true },
             dark_mode: { type: 'boolean' },
+          },
+        },
+        UpdateUser: {
+          type: 'object',
+          properties: {
+            name: { ...string, maxLength: 255 },
+            lastname: { ...string, maxLength: 255 },
+            channelName: { ...string, maxLength: 255, pattern: '\\S' },
+          },
+        },
+        PublicUser: {
+          type: 'object',
+          required: ['id', 'channelName', 'subscribers'],
+          properties: {
+            id: uuid,
+            channelName: string,
+            pictureUrl: { ...string, nullable: true },
+            subscribers: { type: 'integer', format: 'int32', minimum: 0, default: 0 },
           },
         },
         Video: {
