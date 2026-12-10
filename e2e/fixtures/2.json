@@ -1,0 +1,13 @@
+{
+  "title": "E2E Red Concert",
+  "duration": 3,
+  "timestamp": 1735689600,
+  "meta": {
+    "description": "A deterministic music video for browser tests.",
+    "channel": "E2E Music",
+    "categories": ["Music"],
+    "view_count": 20,
+    "like_count": 1,
+    "comments": []
+  }
+}
