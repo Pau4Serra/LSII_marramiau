@@ -16,14 +16,12 @@ services:
 
   # Backend in prod mode (same as .run/Production.run.xml) with zero local setup (no JDK/Maven/Node on the host):
   # Corretto 21 + Maven 3.9 come from the image; the `prod` Maven profile builds the frontend and bundles it.
-  # Run with: docker compose --profile prod up backend   → http://localhost:8080 (prod profile, PostgreSQL from `db`)
+  # Run with: docker compose up backend   → http://localhost:8080 (prod profile, PostgreSQL from `db`)
   # After changing code: docker compose restart backend
   backend:
     image: maven:3.9-amazoncorretto-21
     working_dir: /app/backend
     # `mvn` from the image instead of ./mvnw: immune to a CRLF-mangled mvnw on Windows checkouts.
-    profiles:
-      - prod
     command: ["mvn", "-Pprod", "-f", "pom.xml", "spring-boot:run"]
     depends_on:
       - db
