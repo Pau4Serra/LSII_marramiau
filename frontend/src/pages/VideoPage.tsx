@@ -22,6 +22,7 @@ interface VideoDetails {
   viewsCount?: number;
   likeCount?: number;
   categories?: string[];
+  tags?: string[];
   uploadDate?: string;
   videoUrl: string;
 }

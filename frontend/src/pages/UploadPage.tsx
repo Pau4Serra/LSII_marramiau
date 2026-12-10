@@ -1,6 +1,7 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import Navbar from '../components/Navbar';
+import VideoMetadataFields from '../components/VideoMetadataFields';
 import { User } from '../types/user';
 import { Video } from '../types/video';
 import { getEnv } from '../utils/Env';
@@ -40,6 +41,8 @@ export default function UploadPage({
 }: UploadPageProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [category, setCategory] = useState<string | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
   const [thumbnailPreview, setThumbnailPreview] = useState('');
@@ -177,8 +180,8 @@ export default function UploadPage({
       duration,
       meta: {
         description: description.trim(),
-        categories: [],
-        tags: [],
+        categories: category ? [category] : [],
+        tags,
       },
     };
     const formData = new FormData();
@@ -309,6 +312,14 @@ export default function UploadPage({
               rows={8}
               disabled={uploading}
               required
+            />
+            <VideoMetadataFields
+              idPrefix="upload"
+              category={category}
+              tags={tags}
+              disabled={uploading}
+              onCategoryChange={setCategory}
+              onTagsChange={setTags}
             />
           </section>
 

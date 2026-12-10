@@ -142,6 +142,7 @@ describe('VideoPage owner actions', () => {
     jest.mocked(axios.get).mockImplementation((url: string) => {
       if (url.endsWith('/users/me/videos')) return Promise.resolve({ data: ownVideos });
       if (url.endsWith('/like')) return Promise.resolve({ data: { likeCount: 4, likedByCurrentUser: false } });
+      if (url.endsWith('/categories')) return Promise.resolve({ data: [{ code: 'MUSIC', label: 'Music' }] });
       return Promise.resolve({ data: ownVideo });
     });
   };
@@ -149,6 +150,7 @@ describe('VideoPage owner actions', () => {
   const openAction = async (action: 'Edit details' | 'Delete video') => {
     fireEvent.click(await screen.findByRole('button', { name: 'More actions for Test video' }));
     fireEvent.click(screen.getByRole('menuitem', { name: action }));
+    if (action === 'Edit details') await screen.findByRole('option', { name: 'Music' });
   };
 
   beforeEach(() => {
@@ -193,7 +195,7 @@ describe('VideoPage owner actions', () => {
     expect(await screen.findByRole('heading', { name: 'New title' })).toBeInTheDocument();
     expect(axios.patch).toHaveBeenCalledWith(
       'other/videos/video-1/metadata',
-      { title: 'New title', description: 'New description' },
+      { title: 'New title', description: 'New description', categories: [], tags: [] },
       { withCredentials: true }
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

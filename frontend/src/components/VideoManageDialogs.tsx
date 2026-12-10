@@ -1,5 +1,6 @@
 import { ChangeEvent, FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Video } from '../types/video';
+import VideoMetadataFields from './VideoMetadataFields';
 import { THUMBNAIL_TYPE, resolveMediaUrl } from '../utils/videoThumbnail';
 import './VideoManageDialogs.css';
 
@@ -39,6 +40,8 @@ function DialogShell({ titleId, title, busy, onCancel, children }: DialogShellPr
 export interface VideoDetailsChanges {
   title: string;
   description: string;
+  categories: string[];
+  tags: string[];
   // Nova miniatura WEBP escollida pel propietari, o null si es conserva l'actual
   thumbnail: File | null;
 }
@@ -54,6 +57,8 @@ interface EditVideoDialogProps {
 export function EditVideoDialog({ video, saving, error, onSave, onCancel }: EditVideoDialogProps) {
   const [title, setTitle] = useState(video.title);
   const [description, setDescription] = useState(video.description ?? '');
+  const [category, setCategory] = useState<string | null>(video.categories?.[0] ?? null);
+  const [tags, setTags] = useState(video.tags ?? []);
   const [newThumbnail, setNewThumbnail] = useState<{ file: File; preview: string } | null>(null);
   const [thumbnailError, setThumbnailError] = useState('');
   const thumbnailInputRef = useRef<HTMLInputElement>(null);
@@ -79,7 +84,13 @@ export function EditVideoDialog({ video, saving, error, onSave, onCancel }: Edit
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!title.trim()) return;
-    onSave({ title: title.trim(), description, thumbnail: newThumbnail?.file ?? null });
+    onSave({
+      title: title.trim(),
+      description,
+      categories: category ? [category] : [],
+      tags,
+      thumbnail: newThumbnail?.file ?? null,
+    });
   };
 
   const thumbnailSrc = newThumbnail?.preview ?? (video.thumbnail ? resolveMediaUrl(video.thumbnail) : '');
@@ -105,6 +116,14 @@ export function EditVideoDialog({ video, saving, error, onSave, onCancel }: Edit
           rows={6}
           onChange={(event) => setDescription(event.target.value)}
           disabled={saving}
+        />
+        <VideoMetadataFields
+          idPrefix="edit-video"
+          category={category}
+          tags={tags}
+          disabled={saving}
+          onCategoryChange={setCategory}
+          onTagsChange={setTags}
         />
         <span className="video-dialog-label" id="edit-video-thumbnail-heading">
           Thumbnail

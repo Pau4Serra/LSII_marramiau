@@ -6,10 +6,11 @@ import { User } from '../../types/user';
 
 jest.mock('axios', () => {
   const actual = jest.requireActual('axios');
-  return { __esModule: true, default: { ...actual.default, post: jest.fn() } };
+  return { __esModule: true, default: { ...actual.default, get: jest.fn(), post: jest.fn() } };
 });
 
 const mockedPost = jest.mocked(axios.post);
+const mockedGet = jest.mocked(axios.get);
 
 const user: User = {
   id: 'user-1',
@@ -71,10 +72,21 @@ const fillAndSelectVideo = (file = new File(['video-content'], 'sample.mp4', { t
   fireEvent.change(screen.getByLabelText('Choose a video file'), { target: { files: [file] } });
 };
 
+const renderUploadPage = async (overrides = props) => {
+  render(<UploadPage {...overrides} />);
+  await screen.findByRole('option', { name: 'Music' });
+};
+
 describe('UploadPage', () => {
   beforeEach(() => {
     URL.createObjectURL = jest.fn(() => 'blob:video-preview');
     URL.revokeObjectURL = jest.fn();
+    mockedGet.mockResolvedValue({
+      data: [
+        { code: 'MUSIC', label: 'Music' },
+        { code: 'SPORTS', label: 'Sports' },
+      ],
+    });
   });
 
   afterEach(() => {
@@ -82,10 +94,10 @@ describe('UploadPage', () => {
     jest.clearAllMocks();
   });
 
-  it('lets the user enter video details and extracts duration and thumbnail from the selected file', () => {
+  it('lets the user enter video details and extracts duration and thumbnail from the selected file', async () => {
     const media = mockReadableVideo();
 
-    render(<UploadPage {...props} />);
+    await renderUploadPage();
 
     expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();
     fillAndSelectVideo();
@@ -114,9 +126,16 @@ describe('UploadPage', () => {
     const uploaded = { id: 'new-video', title: 'A new video', channelName: 'Taylor' };
     mockedPost.mockResolvedValueOnce({ data: uploaded });
     const media = mockReadableVideo();
-    render(<UploadPage {...props} />);
+    await renderUploadPage();
 
     fillAndSelectVideo();
+    await screen.findByRole('option', { name: 'Music' });
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'MUSIC' } });
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: ' live ' } });
+    fireEvent.keyDown(screen.getByLabelText('Tags'), { key: 'Enter', code: 'Enter' });
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'concert' } });
+    fireEvent.keyDown(screen.getByLabelText('Tags'), { key: 'Enter', code: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag concert' }));
     if (!media.video) throw new Error('Expected a video metadata element');
     fireEvent.loadedMetadata(media.video);
     fireEvent.loadedData(media.video);
@@ -145,7 +164,7 @@ describe('UploadPage', () => {
     expect(JSON.parse(metadataText)).toEqual({
       title: 'A new video',
       duration: 84,
-      meta: { description: 'Video details', categories: [], tags: [] },
+      meta: { description: 'Video details', categories: ['MUSIC'], tags: ['live'] },
     });
   });
 
@@ -154,7 +173,7 @@ describe('UploadPage', () => {
     mockedPost.mockResolvedValueOnce({ data: uploaded });
     const media = mockReadableVideo();
     const inputClick = jest.spyOn(HTMLInputElement.prototype, 'click');
-    render(<UploadPage {...props} />);
+    await renderUploadPage();
 
     fillAndSelectVideo();
     if (!media.video) throw new Error('Expected a video metadata element');
@@ -192,7 +211,7 @@ describe('UploadPage', () => {
       })
     );
     const media = mockReadableVideo();
-    render(<UploadPage {...props} />);
+    await renderUploadPage();
 
     fillAndSelectVideo();
     if (!media.video) throw new Error('Expected a video metadata element');
@@ -206,9 +225,9 @@ describe('UploadPage', () => {
     expect(screen.getByRole('button', { name: 'Upload video' })).toBeEnabled();
   });
 
-  it('rejects files that are not MP4 videos', () => {
+  it('rejects files that are not MP4 videos', async () => {
     mockReadableVideo();
-    render(<UploadPage {...props} />);
+    await renderUploadPage();
 
     fillAndSelectVideo(new File(['video-content'], 'clip.mov', { type: 'video/quicktime' }));
 
@@ -217,9 +236,9 @@ describe('UploadPage', () => {
     expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();
   });
 
-  it('shows an error when a WEBP thumbnail cannot be created', () => {
+  it('shows an error when a WEBP thumbnail cannot be created', async () => {
     const media = mockReadableVideo(null);
-    render(<UploadPage {...props} />);
+    await renderUploadPage();
 
     fillAndSelectVideo();
     if (!media.video) throw new Error('Expected a video metadata element');
@@ -230,9 +249,9 @@ describe('UploadPage', () => {
     expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();
   });
 
-  it('asks the user to log in before uploading', () => {
+  it('asks the user to log in before uploading', async () => {
     const media = mockReadableVideo();
-    render(<UploadPage {...props} user={null} />);
+    await renderUploadPage({ ...props, user: null });
 
     expect(screen.getByRole('status')).toHaveTextContent('Log in to upload videos.');
     fillAndSelectVideo();
@@ -243,7 +262,7 @@ describe('UploadPage', () => {
     expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();
   });
 
-  it('shows an error when the selected file duration cannot be read', () => {
+  it('shows an error when the selected file duration cannot be read', async () => {
     let mediaElement: HTMLVideoElement | undefined;
     jest.spyOn(document, 'createElement').mockImplementation((tagName, options) => {
       const element = originalCreateElement(tagName, options);
@@ -254,7 +273,7 @@ describe('UploadPage', () => {
       return element;
     });
 
-    render(<UploadPage {...props} />);
+    await renderUploadPage();
     fireEvent.change(screen.getByLabelText('Choose a video file'), {
       target: { files: [new File(['video-content'], 'sample.mp4', { type: 'video/mp4' })] },
     });

@@ -1,0 +1,68 @@
+.video-metadata-fields {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.video-metadata-fields > label {
+  padding-top: 4px;
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+.video-metadata-fields > input,
+.video-metadata-fields > select {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--control-background);
+  border-radius: 6px;
+  background: var(--panel-background);
+  color: var(--app-text);
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.video-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.video-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 16px;
+  background: var(--control-background);
+  color: var(--app-text);
+}
+
+.video-tag button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.video-tag button:disabled {
+  cursor: not-allowed;
+}
+
+.video-metadata-error {
+  margin: 0;
+  color: #d93025;
+}
