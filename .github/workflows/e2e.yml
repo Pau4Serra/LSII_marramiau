@@ -1,0 +1,44 @@
+name: Browser E2E
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install Chromium and OS dependencies
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run full-stack browser tests
+        working-directory: frontend
+        run: |
+          set -o pipefail
+          npm run test:e2e 2>&1 | tee e2e-run.log
+      - name: Clean up isolated stack
+        if: always()
+        run: docker compose -p protube-e2e -f e2e/compose.yaml down --volumes --remove-orphans
+      - name: Upload browser report and failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+            frontend/e2e-run.log
+          retention-days: 7

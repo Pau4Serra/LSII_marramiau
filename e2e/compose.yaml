@@ -1,0 +1,41 @@
+# Independent of the developer's compose.yaml, .env, database and media folders.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: protube_e2e
+      POSTGRES_USER: e2e
+      POSTGRES_PASSWORD: e2e-local-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U e2e -d protube_e2e"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build:
+      context: ..
+      dockerfile: e2e/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      ENV_PROTUBE_DB_HOST: db
+      ENV_PROTUBE_DB: protube_e2e
+      ENV_PROTUBE_DB_USER: e2e
+      ENV_PROTUBE_DB_PASS: e2e-local-only
+      ENV_PROTUBE_STORE_DIR: /catalog
+      ENV_PROTUBE_UPLOAD_DIR: /uploads
+      ENV_PROTUBE_MEDIA_MODE: local
+      ENV_PROTUBE_MEDIA_API_KEY: ""
+      # Non-secret placeholders: these tests never contact Google.
+      ENV_PROTUBE_GOOGLE_CLIENT_ID: e2e-not-a-real-client
+      ENV_PROTUBE_GOOGLE_CLIENT_SECRET: e2e-not-a-real-secret
+      PRO_TUBE_MEDIA_LOCAL_BASE_URL: http://localhost:18080
+    ports:
+      - "127.0.0.1:18080:8080"
+    tmpfs:
+      - /uploads
