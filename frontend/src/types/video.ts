@@ -9,4 +9,5 @@ export interface Video {
   duration?: number | string;
   // Codis de categoria del backend (p. ex. "MUSIC")
   categories?: string[];
+  tags?: string[];
 }

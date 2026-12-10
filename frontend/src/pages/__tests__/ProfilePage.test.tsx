@@ -43,6 +43,7 @@ const defaultProps = {
 const openVideoAction = async (action: 'Edit details' | 'Delete video') => {
   fireEvent.click(await screen.findByRole('button', { name: 'More actions for My video' }));
   fireEvent.click(screen.getByRole('menuitem', { name: action }));
+  if (action === 'Edit details') await screen.findByRole('option', { name: 'Select a category' });
 };
 
 describe('ProfilePage', () => {
@@ -170,7 +171,7 @@ describe('ProfilePage', () => {
     expect(dialog).not.toBeInTheDocument();
     expect(mockedAxios.patch).toHaveBeenCalledWith(
       'other/videos/own-video/metadata',
-      { title: 'New title', description: 'New description' },
+      { title: 'New title', description: 'New description', categories: [], tags: [] },
       { withCredentials: true }
     );
     expect(defaultProps.onVideosChanged).toHaveBeenCalledTimes(1);
