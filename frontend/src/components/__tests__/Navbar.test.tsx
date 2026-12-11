@@ -115,4 +115,37 @@ describe('Navbar component', () => {
     const profileButton = screen.getByRole('button', { name: 'Open account menu' });
     expect(profileButton.querySelector('.navbar-avatar-placeholder')).toBeInTheDocument();
   });
+
+  it('hides the Upload video button when the user is not logged in', () => {
+    render(<Navbar />);
+
+    expect(screen.queryByRole('button', { name: 'Upload' })).not.toBeInTheDocument();
+  });
+
+  it('shows the Upload video button between the search bar and the theme toggle and opens the upload page', () => {
+    const mockUser: User = {
+      id: '123',
+      name: 'John',
+      channelName: 'John Channel',
+      subscribers: 0,
+      email: 'john@example.com',
+    };
+    const handlePopState = jest.fn();
+    window.addEventListener('popstate', handlePopState);
+    window.history.pushState({}, '', '/');
+
+    render(<Navbar user={mockUser} />);
+
+    const uploadButton = screen.getByRole('button', { name: 'Upload' });
+    expect(uploadButton).toHaveTextContent('Upload');
+    // Ha d'anar just abans del toggle de tema, a la part dreta de la navbar
+    expect(uploadButton.nextElementSibling).toBe(screen.getByRole('button', { name: 'Enable dark mode' }));
+
+    fireEvent.click(uploadButton);
+    expect(window.location.pathname).toBe('/upload');
+    expect(handlePopState).toHaveBeenCalledTimes(1);
+
+    window.removeEventListener('popstate', handlePopState);
+    window.history.pushState({}, '', '/');
+  });
 });
