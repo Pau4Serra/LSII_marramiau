@@ -9,7 +9,7 @@ public record UserResponseDTO(
     String name,
     String lastname,
     String channelName,
-    Integer subscribers,
+    long subscribers,
     String pictureUrl,
     boolean dark_mode
 ) {}

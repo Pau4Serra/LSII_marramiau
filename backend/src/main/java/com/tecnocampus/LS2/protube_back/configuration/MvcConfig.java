@@ -22,6 +22,8 @@ public class MvcConfig implements WebMvcConfigurer {
         registry.addViewController("/videos/{videoId}").setViewName("forward:/index.html");
         registry.addViewController("/profile").setViewName("forward:/index.html");
         registry.addViewController("/upload").setViewName("forward:/index.html");
+        registry.addViewController("/subscriptions").setViewName("forward:/index.html");
+        registry.addViewController("/channels/{channelId}").setViewName("forward:/index.html");
         registry.addViewController("/docs").setViewName("forward:/index.html");
         registry.addViewController("/docs/").setViewName("forward:/index.html");
     }

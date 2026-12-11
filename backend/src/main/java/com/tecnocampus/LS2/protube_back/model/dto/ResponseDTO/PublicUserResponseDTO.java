@@ -6,6 +6,6 @@ public record PublicUserResponseDTO(
         UUID id,
         String channelName,
         String pictureUrl,
-        Integer subscribers
+        long subscribers
 ) {
 }

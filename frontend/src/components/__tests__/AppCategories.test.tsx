@@ -106,6 +106,9 @@ describe('App category filter', () => {
 
     search('song');
 
-    await waitFor(() => expect(axios.get).toHaveBeenCalledWith('other/videos/search/song?category=MUSIC'));
+    // Text search filters the category catalog in the client.
+    await waitFor(() => expect(axios.get).toHaveBeenLastCalledWith('other/videos?category=MUSIC'));
+    expect(await screen.findByText('Song video')).toBeInTheDocument();
+    expect(screen.queryByText('Game video')).not.toBeInTheDocument();
   });
 });

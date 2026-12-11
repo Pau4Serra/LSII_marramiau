@@ -12,6 +12,7 @@ import ProfilePage from './pages/ProfilePage';
 import UploadPage from './pages/UploadPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import ChannelPage from './pages/ChannelPage';
+import SubscriptionsPage from './pages/SubscriptionsPage';
 import { getEnv } from './utils/Env';
 import { getSavedProfile } from './utils/profileStorage';
 import { getSavedTheme, saveTheme } from './utils/themeStorage';
@@ -261,6 +262,15 @@ function App() {
             </span>
           </p>
         </main>
+      ) : path === '/subscriptions' ? (
+        <SubscriptionsPage
+          user={currentUser}
+          onLoginClick={handleLoginClick}
+          darkMode={darkMode}
+          onToggleTheme={toggleTheme}
+          onSearch={handleSearch}
+          onProfileClick={handleProfileClick}
+        />
       ) : path === '/profile' ? (
         <ProfilePage
           user={currentUser}

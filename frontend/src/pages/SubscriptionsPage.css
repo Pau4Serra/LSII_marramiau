@@ -1,0 +1,60 @@
+.subscriptions-page {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 36px;
+  box-sizing: border-box;
+}
+.subscriptions-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+.subscriptions-list a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 100%;
+  padding: 20px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--panel-background);
+  color: var(--app-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.subscriptions-list a:hover {
+  background: var(--control-hover);
+}
+.subscription-channel-count {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted-text);
+  font-size: 14px;
+}
+.subscriptions-pagination {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+.subscriptions-page button {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--control-background);
+  color: var(--app-text);
+  cursor: pointer;
+}
+.subscriptions-page button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .subscriptions-page {
+    padding: 16px;
+  }
+}

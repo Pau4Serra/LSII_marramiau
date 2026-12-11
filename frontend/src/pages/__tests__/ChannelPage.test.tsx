@@ -29,16 +29,20 @@ describe('ChannelPage', () => {
     jest.clearAllMocks();
   });
 
-  it('shows the channel avatar, name, subscribers and its videos without a subscribe button', async () => {
+  it('shows the channel, its videos and a subscribe button that opens login for visitors', async () => {
     mockChannelRequests(channel, videos);
     const onVideoClick = jest.fn();
+    const onLoginClick = jest.fn();
 
-    const { container } = render(<ChannelPage channelId="channel-1" onVideoClick={onVideoClick} />);
+    const { container } = render(
+      <ChannelPage channelId="channel-1" onVideoClick={onVideoClick} onLoginClick={onLoginClick} />
+    );
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Marc Travels' })).toBeInTheDocument();
     expect(screen.getByText(/1.2 K subscribers/)).toHaveTextContent('1.2 K subscribers · 2 videos');
     expect(container.querySelector('img.channel-avatar--large')).toHaveAttribute('src', 'https://example.com/me.png');
-    expect(screen.queryByRole('button', { name: /subscribe/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Subscribe' }));
+    expect(onLoginClick).toHaveBeenCalledTimes(1);
     expect(axios.get).toHaveBeenCalledWith(expect.stringMatching(/\/users\/channel-1$/));
     expect(axios.get).toHaveBeenCalledWith(expect.stringMatching(/\/users\/channel-1\/videos$/));
 
@@ -75,5 +79,25 @@ describe('ChannelPage', () => {
     render(<ChannelPage channelId="missing" />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This channel does not exist or is unavailable.');
+  });
+
+  it('updates the displayed channel count after subscribing', async () => {
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/subscription'))
+        return Promise.resolve({ data: { subscribers: 1, subscribedByCurrentUser: false } });
+      if (url.endsWith('/videos')) return Promise.resolve({ data: videos });
+      return Promise.resolve({ data: { ...channel, subscribers: 1 } });
+    });
+    jest.mocked(axios.put).mockResolvedValueOnce({ data: { subscribers: 2, subscribedByCurrentUser: true } });
+    render(
+      <ChannelPage
+        channelId="channel-1"
+        user={{ id: 'viewer', name: 'Viewer', channelName: 'Viewer', email: 'v@example.test', subscribers: 0 }}
+      />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Subscribe' }));
+    expect(await screen.findByRole('button', { name: 'Subscribed' })).toBeInTheDocument();
+    expect(screen.getByText(/2 subscribers/)).toBeInTheDocument();
+    expect(axios.put).toHaveBeenCalledWith('other/users/channel-1/subscription', null, { withCredentials: true });
   });
 });

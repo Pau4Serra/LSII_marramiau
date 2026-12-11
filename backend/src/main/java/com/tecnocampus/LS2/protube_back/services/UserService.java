@@ -5,6 +5,7 @@ import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.UpdateUserRequestDT
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.PublicUserResponseDTO;
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.UserResponseDTO;
 import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
+import com.tecnocampus.LS2.protube_back.persistance.ChannelSubscriptionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,9 +17,11 @@ import java.util.UUID;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final ChannelSubscriptionRepository subscriptions;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(UserRepository userRepository, ChannelSubscriptionRepository subscriptions) {
         this.userRepository = userRepository;
+        this.subscriptions = subscriptions;
     }
 
     public UserResponseDTO getMe(String googleSubject) {
@@ -33,7 +36,7 @@ public class UserService {
                 user.getName(),
                 user.getLastname(),
                 user.getChannelName(),
-                user.getSubscribers(),
+                subscriberTotal(user),
                 user.getPictureUrl(),
                 user.isDark_mode()
         );
@@ -53,7 +56,7 @@ public class UserService {
                 user.getName(),
                 user.getLastname(),
                 user.getChannelName(),
-                user.getSubscribers(),
+                subscriberTotal(user),
                 user.getPictureUrl(),
                 user.isDark_mode()
         );
@@ -93,6 +96,7 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
         }
         User user = userRepository.findById(userId)
+                .filter(channel -> channel.getRemovedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
         if (!googleSubject.equals(user.getGoogleSubject())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the profile owner can modify it");
@@ -102,12 +106,18 @@ public class UserService {
 
     public PublicUserResponseDTO getProfile(UUID userId) {
         User user = userRepository.findById(userId)
+                .filter(channel -> channel.getRemovedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
         return new PublicUserResponseDTO(
                 user.getId(),
                 user.getChannelName(),
                 user.getPictureUrl(),
-                user.getSubscribers()
+                subscriberTotal(user)
         );
+    }
+
+    private long subscriberTotal(User user) {
+        return user.getSubscribers().longValue()
+                + subscriptions.countByChannel_IdAndSubscriber_RemovedAtIsNull(user.getId());
     }
 }

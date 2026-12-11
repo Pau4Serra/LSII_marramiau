@@ -40,6 +40,7 @@ public class User {
     @Column(name = "picture_url", length = 2048)
     private String pictureUrl;
 
+    // Imported baseline only. API totals add the active local channel_subscription rows.
     @Column(name = "subscribers", nullable = false)
     private Integer subscribers = 0;
 

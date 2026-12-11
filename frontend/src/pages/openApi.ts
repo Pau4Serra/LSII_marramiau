@@ -227,13 +227,70 @@ export function getOpenApiSpec() {
           responses: { 200: response('Analítica', array(ref('VideoAnalytics'))) },
         },
       },
+      '/api/users/{channelId}/subscription': {
+        parameters: [parameter('channelId')],
+        get: {
+          tags: ['Subscripcions'],
+          summary: 'Consulta el recompte i la subscripció de l’usuari actual',
+          description:
+            'El total suma la base importada i les subscripcions locals actives. Sense sessió, subscribedByCurrentUser és false.',
+          security: [],
+          responses: {
+            200: response('Estat actual', ref('Subscription')),
+            400: response('UUID invàlid'),
+            404: response('Canal no trobat o eliminat'),
+          },
+        },
+        put: {
+          tags: ['Subscripcions'],
+          summary: 'Subscriu l’usuari actual al canal',
+          security: session,
+          description: 'Idempotent. La identitat prové de la sessió; no admet subscripcions al canal propi.',
+          responses: {
+            200: response('Estat actualitzat', ref('Subscription')),
+            400: response('Canal propi o UUID invàlid'),
+            401: response('Cal una sessió activa'),
+            404: response('Canal no trobat o eliminat'),
+          },
+        },
+        delete: {
+          tags: ['Subscripcions'],
+          summary: 'Cancel·la la subscripció al canal',
+          security: session,
+          description: 'Idempotent: cancel·lar una subscripció inexistent no modifica el recompte.',
+          responses: {
+            200: response('Estat actualitzat', ref('Subscription')),
+            400: response('Canal propi o UUID invàlid'),
+            401: response('Cal una sessió activa'),
+            404: response('Canal no trobat o eliminat'),
+          },
+        },
+      },
+      '/api/users/me/subscriptions': {
+        get: {
+          tags: ['Subscripcions'],
+          summary: 'Llista els canals que segueix l’usuari actual',
+          security: session,
+          description:
+            'Només dades públiques de canals actius. Ordenats per data de subscripció descendent, amb UUID com a desempat.',
+          parameters: [
+            { name: 'page', in: 'query', schema: { type: 'integer', minimum: 0, default: 0 } },
+            { name: 'size', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+          ],
+          responses: {
+            200: response('Canals seguits', ref('Subscriptions')),
+            400: response('Paginació invàlida'),
+            401: response('Cal una sessió activa'),
+          },
+        },
+      },
       '/api/users/{userId}': {
         parameters: [parameter('userId')],
         get: {
           tags: ['Usuaris'],
           summary: 'Consulta el perfil públic d’un usuari per UUID',
           description:
-            'Retorna el nom del canal, imatge i nombre de subscriptors, sense dades personals i sense requerir sessió. Els canals importats prenen els subscriptors dels JSON; els comptes Google utilitzen el recompte guardat a ProTube, sense sincronització amb YouTube durant el login.',
+            'Retorna el nom del canal, imatge i nombre de subscriptors, sense dades personals i sense requerir sessió. El recompte suma la base importada dels JSON i les subscripcions locals actives, sense sincronització amb YouTube durant el login.',
           security: [],
           responses: {
             200: response('Perfil públic', ref('PublicUser')),
@@ -633,7 +690,7 @@ export function getOpenApiSpec() {
             name: { ...string, nullable: true },
             lastname: { ...string, nullable: true },
             channelName: string,
-            subscribers: { type: 'integer', format: 'int32', minimum: 0, default: 0 },
+            subscribers: { type: 'integer', format: 'int64', minimum: 0, default: 0 },
             pictureUrl: { ...string, nullable: true },
             dark_mode: { type: 'boolean' },
           },
@@ -646,6 +703,25 @@ export function getOpenApiSpec() {
             channelName: { ...string, maxLength: 255, pattern: '\\S' },
           },
         },
+        Subscription: {
+          type: 'object',
+          required: ['subscribers', 'subscribedByCurrentUser'],
+          properties: {
+            subscribers: { type: 'integer', format: 'int64', minimum: 0 },
+            subscribedByCurrentUser: { type: 'boolean' },
+          },
+        },
+        Subscriptions: {
+          type: 'object',
+          required: ['channels', 'page', 'size', 'totalElements', 'totalPages'],
+          properties: {
+            channels: array(ref('PublicUser')),
+            page: { type: 'integer', minimum: 0 },
+            size: { type: 'integer', minimum: 1, maximum: 100 },
+            totalElements: { type: 'integer', format: 'int64', minimum: 0 },
+            totalPages: { type: 'integer', minimum: 0 },
+          },
+        },
         PublicUser: {
           type: 'object',
           required: ['id', 'channelName', 'subscribers'],
@@ -653,7 +729,7 @@ export function getOpenApiSpec() {
             id: uuid,
             channelName: string,
             pictureUrl: { ...string, nullable: true },
-            subscribers: { type: 'integer', format: 'int32', minimum: 0, default: 0 },
+            subscribers: { type: 'integer', format: 'int64', minimum: 0, default: 0 },
           },
         },
         Video: {

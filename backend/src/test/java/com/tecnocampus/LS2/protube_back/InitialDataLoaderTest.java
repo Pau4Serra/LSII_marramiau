@@ -3,6 +3,9 @@ package com.tecnocampus.LS2.protube_back;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tecnocampus.LS2.protube_back.model.VideoStatus;
+import com.tecnocampus.LS2.protube_back.model.User;
+import com.tecnocampus.LS2.protube_back.model.ChannelSubscription;
+import com.tecnocampus.LS2.protube_back.persistance.ChannelSubscriptionRepository;
 import com.tecnocampus.LS2.protube_back.model.CategoryCode;
 import com.tecnocampus.LS2.protube_back.model.Tag;
 import com.tecnocampus.LS2.protube_back.persistance.CategoryRepository;
@@ -56,8 +59,27 @@ class InitialDataLoaderTest {
     @Autowired VideoLikeRepository likes;
     @Autowired EntityManager entityManager;
     @Autowired CategoryRepository categories;
+    @Autowired ChannelSubscriptionRepository subscriptions;
 
     private Path store() { return root.resolve("files"); }
+
+    @Test
+    void catalogRestartsRefreshOnlyTheBaselineAndPreserveLocalSubscriptions() throws Exception {
+        var json = triplet(0);
+        loader.run(null);
+        var channel = videos.findAll().getFirst().getChannel();
+        var viewer = users.saveAndFlush(new User(
+                "subscriber", "viewer@example.test", "Viewer", "Name", null, false));
+        subscriptions.saveAndFlush(new ChannelSubscription(viewer, channel));
+        ((ObjectNode) json.get("meta")).put("channel_follower_count", 14000);
+        mapper.writeValue(store().resolve("0.json").toFile(), json);
+        entityManager.clear();
+        loader.run(null);
+        loader.run(null);
+        assertEquals(14000, users.findById(channel.getId()).orElseThrow().getSubscribers());
+        assertEquals(1, subscriptions.countByChannel_IdAndSubscriber_RemovedAtIsNull(channel.getId()));
+        assertTrue(subscriptions.findBySubscriber_IdAndChannel_Id(viewer.getId(), channel.getId()).isPresent());
+    }
 
     @BeforeEach
     void clearTestFiles() throws Exception {

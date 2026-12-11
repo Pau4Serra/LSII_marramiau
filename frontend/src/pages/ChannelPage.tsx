@@ -3,6 +3,7 @@ import axios from 'axios';
 import Navbar from '../components/Navbar';
 import VideoGrid from '../components/VideoGrid';
 import ChannelAvatar from '../components/ChannelAvatar';
+import SubscribeButton from '../components/SubscribeButton';
 import { formatViews } from '../components/VideoCard';
 import { getEnv } from '../utils/Env';
 import { PublicUser, User } from '../types/user';
@@ -97,6 +98,14 @@ export default function ChannelPage({
                       )}
                     </p>
                   </div>
+                  <SubscribeButton
+                    channelId={channelId}
+                    user={user}
+                    onLoginClick={onLoginClick}
+                    onSubscribersChange={(subscribers) =>
+                      setChannel((current) => (current?.id === channelId ? { ...current, subscribers } : current))
+                    }
+                  />
                 </section>
               ) : (
                 <div className="channel-header channel-header--loading" role="status" aria-label="Loading channel">

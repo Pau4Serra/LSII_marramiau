@@ -98,7 +98,9 @@ class MvcConfigTest {
     @ValueSource(strings = {
             "/videos/266104db-e3f7-3000-bfee-11a9e6b0712d",
             "/profile",
-            "/upload"
+            "/upload",
+            "/subscriptions",
+            "/channels/266104db-e3f7-3000-bfee-11a9e6b0712d"
     })
     void servesReactRoutesWithoutLogin(String path) throws Exception {
         mvc.perform(get(path))
@@ -113,7 +115,9 @@ class MvcConfigTest {
     @ValueSource(strings = {
             "/videos/266104db-e3f7-3000-bfee-11a9e6b0712d",
             "/profile",
-            "/upload"
+            "/upload",
+            "/subscriptions",
+            "/channels/266104db-e3f7-3000-bfee-11a9e6b0712d"
     })
     void servesReactRoutesWithLogin(String path) throws Exception {
         MockHttpSession session = new MockHttpSession();

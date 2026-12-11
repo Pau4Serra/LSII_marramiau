@@ -1,0 +1,33 @@
+.subscription-control {
+  flex-shrink: 0;
+}
+.subscribe-button,
+.subscription-retry {
+  border: 0;
+  border-radius: 24px;
+  padding: 10px 20px;
+  background: var(--app-text);
+  color: var(--app-background);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.subscribe-button--active,
+.subscription-retry {
+  background: var(--control-background);
+  color: var(--app-text);
+}
+.subscribe-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.subscribe-button:focus-visible,
+.subscription-retry:focus-visible {
+  outline: 2px solid #c33;
+  outline-offset: 3px;
+}
+.subscription-error {
+  max-width: 240px;
+  color: var(--app-text);
+  font-size: 13px;
+}
