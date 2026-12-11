@@ -175,6 +175,31 @@
   opacity: 0.6;
 }
 
+/* Ajuda i progrés sota el botó de pujada */
+.upload-missing-hint,
+.upload-field-hint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted-text);
+}
+
+.upload-missing-hint,
+.upload-progress {
+  grid-column: 1 / -1;
+}
+
+.upload-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.upload-progress progress {
+  flex: 1;
+  height: 8px;
+  accent-color: #d93025;
+}
+
 @media (max-width: 600px) {
   .upload-page {
     padding: 22px 16px 36px;
@@ -191,7 +216,9 @@
 
   .upload-error,
   .upload-submit-error,
-  .upload-submit-button {
+  .upload-submit-button,
+  .upload-missing-hint,
+  .upload-progress {
     grid-column: 1;
   }
 }
