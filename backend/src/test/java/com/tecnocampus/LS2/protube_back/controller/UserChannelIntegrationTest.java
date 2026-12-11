@@ -110,7 +110,8 @@ class UserChannelIntegrationTest {
         mvc.perform(get("/api/users/" + owner.getId() + "/videos"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].channelName").value("Public channel"));
+                .andExpect(jsonPath("$[0].channelName").value("Public channel"))
+                .andExpect(jsonPath("$[0].channelId").value(owner.getId().toString()));
         var emptyChannel = user();
         mvc.perform(get("/api/users/" + emptyChannel.getId() + "/videos"))
                 .andExpect(status().isOk()).andExpect(content().json("[]"));

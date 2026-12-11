@@ -12,6 +12,7 @@ public record PublicVideoResponseDTO(
     int duration,
     String description,
     String thumbnail,
+    UUID channelId,
     String channelName,
     Long viewsCount,
     int likeCount,

@@ -4,12 +4,14 @@ import Navbar from '../components/Navbar';
 import VideoCard from '../components/VideoCard';
 import CommentSection from '../components/CommentSection';
 import VideoActionsMenu from '../components/VideoActionsMenu';
+import ChannelAvatar from '../components/ChannelAvatar';
+import { channelPath, navigateTo } from '../utils/navigation';
 import { DeleteVideoDialog, EditVideoDialog, VideoDetailsChanges } from '../components/VideoManageDialogs';
 import { updateVideoThumbnail } from '../utils/videoThumbnail';
 import { getEnv } from '../utils/Env';
 import { useAllVideos } from '../useAllVideos';
 import { getRecommendations } from '../utils/videoOrder';
-import { User } from '../types/user';
+import { PublicUser, User } from '../types/user';
 import { Video } from '../types/video';
 import './VideoPage.css';
 
@@ -18,6 +20,7 @@ interface VideoDetails {
   title: string;
   description?: string;
   thumbnail?: string;
+  channelId?: string;
   channelName?: string;
   viewsCount?: number;
   likeCount?: number;
@@ -86,6 +89,7 @@ export default function VideoPage({
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
   const [videoActionBusy, setVideoActionBusy] = useState(false);
   const [videoActionError, setVideoActionError] = useState('');
+  const [channel, setChannel] = useState<PublicUser | null>(null);
   const { value: videos } = useAllVideos();
   const videoRef = useRef<HTMLVideoElement>(null);
   const userId = user?.id;
@@ -152,6 +156,26 @@ export default function VideoPage({
       active = false;
     };
   }, [videoId, userId]);
+
+  const channelId = video?.channelId;
+
+  // Foto i subscriptors del canal; si falla, es mostra igualment el nom amb l'avatar per defecte
+  useEffect(() => {
+    setChannel(null);
+    if (!channelId) return;
+    let active = true;
+    axios
+      .get<PublicUser>(`${getEnv().API_BASE_URL}/users/${channelId}`)
+      .then((response) => {
+        if (active) setChannel(response.data);
+      })
+      .catch(() => {
+        // Sense dades del canal no cal mostrar cap error
+      });
+    return () => {
+      active = false;
+    };
+  }, [channelId]);
 
   // Autoplay en obrir el vídeo: primer amb so; si el navegador ho bloqueja, en silenci.
   useEffect(() => {
@@ -362,7 +386,32 @@ export default function VideoPage({
                 </p>
               )}
               <div className="video-owner-row">
-                {video.channelName ? <p className="video-page-channel">{video.channelName}</p> : <span />}
+                {video.channelName ? (
+                  video.channelId ? (
+                    <button
+                      type="button"
+                      className="video-page-channel-link"
+                      onClick={() => navigateTo(channelPath(video.channelId!))}
+                      aria-label={`Go to ${video.channelName} channel`}
+                    >
+                      <ChannelAvatar channelName={video.channelName} pictureUrl={channel?.pictureUrl} />
+                      <span className="video-page-channel-text">
+                        <span className="video-page-channel-name">{video.channelName}</span>
+                        {channel && (
+                          <span className="video-page-channel-subscribers">
+                            {channel.subscribers === 1
+                              ? '1 subscriber'
+                              : `${formatCount(channel.subscribers ?? 0)} subscribers`}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  ) : (
+                    <p className="video-page-channel">{video.channelName}</p>
+                  )
+                ) : (
+                  <span />
+                )}
                 {isOwner && (
                   <VideoActionsMenu
                     videoTitle={video.title}

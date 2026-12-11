@@ -44,6 +44,7 @@ class VideoServiceTest {
         video.setDuration(125);
         var channel = new User();
         channel.setName("Channel");
+        channel.setId(UUID.randomUUID());
         channel.setChannelName("Public channel");
         video.setChannel(channel);
         video.setOciAvailable(true);
@@ -57,6 +58,7 @@ class VideoServiceTest {
         var response = service.getVideos().getFirst();
         assertEquals("First video", response.title());
         assertEquals("Public channel", response.channelName());
+        assertEquals(channel.getId(), response.channelId());
         assertEquals(List.of(response), service.findVideosByName(" First "));
         assertEquals(List.of(response), service.findVideosByName(" "));
         assertEquals(Optional.of(response), service.findVideoById(video.getId()));

@@ -664,6 +664,7 @@ export function getOpenApiSpec() {
             duration: { type: 'integer' },
             description: string,
             thumbnail: string,
+            channelId: uuid,
             channelName: string,
             viewsCount: { type: 'integer' },
             likeCount: { type: 'integer' },

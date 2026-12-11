@@ -16,6 +16,7 @@ interface ApiVideo {
   description?: string;
   tags?: string[];
   thumbnail?: string;
+  channelId?: string;
   channelName?: string;
   viewsCount?: number | string;
   uploadDate?: string;
@@ -44,6 +45,7 @@ const normalizeVideos = (data: (string | ApiVideo)[]): SearchableVideo[] => {
       description: item.description,
       tags: item.tags,
       thumbnail: item.thumbnail,
+      channelId: item.channelId,
       channelName: item.channelName,
       viewsCount: item.viewsCount,
       createdAt: item.uploadDate,
@@ -87,8 +89,8 @@ export function useAllVideos(enabled = true) {
         const normalizedQuery = query.toLocaleLowerCase();
         const videos = normalizedQuery
           ? allVideos.filter((video) =>
-              [video.title, video.description, ...(video.tags ?? []), ...(video.categories ?? [])].some(
-                (field) => field?.toLocaleLowerCase().includes(normalizedQuery)
+              [video.title, video.description, ...(video.tags ?? []), ...(video.categories ?? [])].some((field) =>
+                field?.toLocaleLowerCase().includes(normalizedQuery)
               )
             )
           : allVideos;
