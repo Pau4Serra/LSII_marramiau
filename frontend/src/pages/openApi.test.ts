@@ -44,6 +44,8 @@ it('keeps response schemas aligned with the backend DTO fields', () => {
     DailyViews: 'DailyViews',
     VideoLikes: 'VideoLikes',
     DailyLikes: 'DailyLikes',
+    Subscription: 'Subscription',
+    Subscriptions: 'Subscriptions',
   })) {
     const source = readFileSync(resolve(javaRoot, `model/dto/ResponseDTO/${dto}ResponseDTO.java`), 'utf8').replace(
       /\/\/[^\n]*/g,
@@ -79,7 +81,7 @@ it('documents public channel reads while keeping profile changes and me routes p
   const properties = spec.components.schemas.PublicUser.properties;
   expect(properties).not.toHaveProperty('email');
   expect(properties).not.toHaveProperty('googleSubject');
-  expect(properties.subscribers).toEqual({ type: 'integer', format: 'int32', minimum: 0, default: 0 });
+  expect(properties.subscribers).toEqual({ type: 'integer', format: 'int64', minimum: 0, default: 0 });
   expect(properties).not.toHaveProperty('name');
   expect(properties).not.toHaveProperty('lastname');
   expect(properties.channelName).toEqual({ type: 'string' });

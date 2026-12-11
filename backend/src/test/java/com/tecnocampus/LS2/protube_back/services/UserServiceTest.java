@@ -4,6 +4,7 @@ import com.tecnocampus.LS2.protube_back.model.User;
 import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.UpdateUserRequestDTO;
 import com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO.UserResponseDTO;
 import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
+import com.tecnocampus.LS2.protube_back.persistance.ChannelSubscriptionRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -24,6 +25,9 @@ class UserServiceTest {
     @Mock
     UserRepository userRepository;
 
+    @Mock
+    ChannelSubscriptionRepository subscriptions;
+
     @Test
     void getMeReturnsMappedUser() {
         UUID id = UUID.randomUUID();
@@ -31,7 +35,7 @@ class UserServiceTest {
         user.setId(id);
         when(userRepository.findUserByGoogleSubject("subject")).thenReturn(user);
 
-        UserResponseDTO response = new UserService(userRepository).getMe("subject");
+        UserResponseDTO response = new UserService(userRepository, subscriptions).getMe("subject");
 
         assertEquals(id, response.id());
         assertEquals("user@example.com", response.email());
@@ -43,12 +47,12 @@ class UserServiceTest {
     void getMeRejectsMissingUser() {
         when(userRepository.findUserByGoogleSubject("missing")).thenReturn(null);
         assertThrows(NullPointerException.class,
-                () -> new UserService(userRepository).getMe("missing"));
+                () -> new UserService(userRepository, subscriptions).getMe("missing"));
     }
 
     @Test
     void findOrCreateCreatesAndUpdatesUsers() {
-        UserService service = new UserService(userRepository);
+        UserService service = new UserService(userRepository, subscriptions);
 
         service.findOrCreateFromGoogle("new", "new@example.com", "New", "User", "new-picture", false);
         verify(userRepository).save(org.mockito.ArgumentMatchers.any(User.class));
@@ -75,7 +79,7 @@ class UserServiceTest {
         UUID id = UUID.randomUUID();
         User user = new User("subject", "old@example.com", "Old", "Name", "picture", false);
         when(userRepository.findById(id)).thenReturn(Optional.of(user));
-        UserService service = new UserService(userRepository);
+        UserService service = new UserService(userRepository, subscriptions);
 
         var updated = service.update(id, new UpdateUserRequestDTO("New", "Lastname", "My channel"), "subject");
         assertEquals("My channel", updated.channelName());
@@ -92,7 +96,7 @@ class UserServiceTest {
     void updateAndDarkModeRejectMissingUsers() {
         UUID id = UUID.randomUUID();
         when(userRepository.findById(id)).thenReturn(Optional.empty());
-        UserService service = new UserService(userRepository);
+        UserService service = new UserService(userRepository, subscriptions);
 
         var updateError = assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.update(id, new UpdateUserRequestDTO(null, null, null), "subject"));
@@ -107,7 +111,7 @@ class UserServiceTest {
         UUID id = UUID.randomUUID();
         var user = new User("owner", "owner@example.com", "Original", "Surname", "picture", false);
         when(userRepository.findById(id)).thenReturn(Optional.of(user));
-        var service = new UserService(userRepository);
+        var service = new UserService(userRepository, subscriptions);
         var updateError = assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.update(id, new UpdateUserRequestDTO("Changed", "Changed", "Changed"), "other"));
         var themeError = assertThrows(org.springframework.web.server.ResponseStatusException.class,
@@ -124,7 +128,7 @@ class UserServiceTest {
 
     @Test
     void rejectsMissingIdentityBeforeLookingUpTheUser() {
-        var service = new UserService(userRepository);
+        var service = new UserService(userRepository, subscriptions);
         for (String subject : new String[]{null, "", " "}) {
             var updateError = assertThrows(org.springframework.web.server.ResponseStatusException.class,
                     () -> service.update(UUID.randomUUID(), new UpdateUserRequestDTO(null, null, null), subject));

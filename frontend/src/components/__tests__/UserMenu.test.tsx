@@ -25,7 +25,7 @@ describe('UserMenu', () => {
     window.history.pushState({}, '', '/');
   });
 
-  it('is closed until the avatar is clicked, then shows the user and the three options', () => {
+  it('is closed until the avatar is clicked, then shows the user and the account options', () => {
     render(<UserMenu user={user} />);
 
     const toggle = screen.getByRole('button', { name: 'Open account menu' });
@@ -41,6 +41,7 @@ describe('UserMenu', () => {
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'View channel',
       'Edit profile',
+      'Subscriptions',
       'Log out',
     ]);
     expect(screen.getByRole('menuitem', { name: 'View channel' })).toHaveFocus();
@@ -132,11 +133,21 @@ describe('UserMenu', () => {
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(screen.getByRole('menuitem', { name: 'Edit profile' })).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Subscriptions' })).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(screen.getByRole('menuitem', { name: 'Log out' })).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(screen.getByRole('menuitem', { name: 'View channel' })).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'ArrowUp' });
     expect(screen.getByRole('menuitem', { name: 'Log out' })).toHaveFocus();
+  });
+
+  it('opens the subscriptions page and closes the account menu', () => {
+    render(<UserMenu user={user} />);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Subscriptions' }));
+    expect(window.location.pathname).toBe('/subscriptions');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('uses the channel name and a placeholder when the user has no name or picture', () => {

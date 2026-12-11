@@ -5,6 +5,7 @@ import VideoCard from '../components/VideoCard';
 import CommentSection from '../components/CommentSection';
 import VideoActionsMenu from '../components/VideoActionsMenu';
 import ChannelAvatar from '../components/ChannelAvatar';
+import SubscribeButton from '../components/SubscribeButton';
 import { channelPath, navigateTo } from '../utils/navigation';
 import { DeleteVideoDialog, EditVideoDialog, VideoDetailsChanges } from '../components/VideoManageDialogs';
 import { updateVideoThumbnail } from '../utils/videoThumbnail';
@@ -411,6 +412,16 @@ export default function VideoPage({
                   )
                 ) : (
                   <span />
+                )}
+                {video.channelId && (
+                  <SubscribeButton
+                    channelId={video.channelId}
+                    user={user}
+                    onLoginClick={onLoginClick}
+                    onSubscribersChange={(subscribers) =>
+                      setChannel((current) => (current?.id === video.channelId ? { ...current, subscribers } : current))
+                    }
+                  />
                 )}
                 {isOwner && (
                   <VideoActionsMenu

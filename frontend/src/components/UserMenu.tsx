@@ -123,6 +123,21 @@ export default function UserMenu({ user, onEditProfile }: UserMenuProps) {
             </svg>
             Edit profile
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="user-menu-item"
+            onClick={() => {
+              close();
+              navigateTo('/subscriptions');
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="7" width="18" height="14" rx="3" />
+              <path d="M7 3h10M5 5h14m-4 7 4 3-4 3z" />
+            </svg>
+            Subscriptions
+          </button>
           <hr className="user-menu-divider" />
           <button
             type="button"
