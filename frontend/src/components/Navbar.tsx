@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { User } from '../types/user';
 import UserMenu from './UserMenu';
+import { navigateTo } from '../utils/navigation';
 import './Navbar.css';
 
 interface NavbarProps {
@@ -73,6 +74,24 @@ export const Navbar = ({
 
         {/* Right: Auth / Profile */}
         <div className="navbar-right">
+          {/* Botó de pujar vídeo, només amb sessió iniciada (com el "Create" de YouTube).
+              Es diu "Upload" perquè no es confongui amb el botó "Upload video" de les pàgines */}
+          {user && (
+            <button
+              type="button"
+              className="navbar-upload-btn"
+              aria-label="Upload"
+              title="Upload video"
+              onClick={() => navigateTo('/upload')}
+            >
+              <svg className="navbar-upload-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2.5" y="6" width="13" height="12" rx="2.5" />
+                <path d="m15.5 10.5 5.2-3v9l-5.2-3" />
+                <path d="M9 9.5v5M6.5 12h5" />
+              </svg>
+              <span className="navbar-upload-label">Upload</span>
+            </button>
+          )}
           <button
             type="button"
             className="navbar-theme-toggle"

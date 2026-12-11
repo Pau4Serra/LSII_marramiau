@@ -6,13 +6,18 @@
 }
 
 .navbar-container {
+  /* Alçada compartida per la search bar i el botó Upload */
+  --navbar-control-height: 36px;
+  /* Separació entre la search bar, Upload, el toggle de tema i l'avatar */
+  --navbar-right-gap: 20px;
+  --navbar-container-gap: 40px;
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 40px;
+  gap: var(--navbar-container-gap);
 }
 
 /* Brand / Logo + Text */
@@ -62,7 +67,7 @@
   align-items: center;
   background-color: var(--control-background);
   border-radius: 9999px;
-  height: 36px;
+  height: var(--navbar-control-height);
   padding: 0 14px 0 18px;
   box-sizing: border-box;
   transition:
@@ -115,7 +120,7 @@
 .navbar-right {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--navbar-right-gap);
   flex-shrink: 0;
 }
 
@@ -218,6 +223,48 @@
   opacity: 0.85;
 }
 
+/* Botó Upload (només amb sessió): mateixa alçada i color que la search bar */
+.navbar-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--navbar-control-height);
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 9999px;
+  background-color: var(--control-background);
+  color: var(--app-text);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.navbar-upload-btn:hover {
+  background-color: var(--control-hover);
+}
+
+.navbar-upload-btn:focus-visible {
+  outline: 2px solid #4b83d1;
+  outline-offset: 3px;
+}
+
+.navbar-upload-icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Amb el botó Upload, la search bar queda a la mateixa distància que la resta d'elements de la dreta */
+.navbar-right:has(.navbar-upload-btn) {
+  margin-left: calc(var(--navbar-right-gap) - var(--navbar-container-gap));
+}
+
 /* Responsive adjustments */
 @media (max-width: 860px) {
   .navbar-header {
@@ -225,7 +272,7 @@
   }
 
   .navbar-container {
-    gap: 24px;
+    --navbar-container-gap: 24px;
   }
 
   .navbar-brand-name {
@@ -243,7 +290,8 @@
   }
 
   .navbar-container {
-    gap: 16px;
+    --navbar-container-gap: 16px;
+    --navbar-right-gap: 12px;
   }
 
   .navbar-logo-link {
@@ -258,8 +306,16 @@
     height: 32px;
   }
 
-  .navbar-right {
-    gap: 12px;
+  /* En pantalles estretes el botó Upload només mostra la icona */
+  .navbar-upload-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .navbar-upload-label {
+    display: none;
   }
 
   .navbar-avatar-placeholder,
