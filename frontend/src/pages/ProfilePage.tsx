@@ -19,7 +19,6 @@ interface ProfilePageProps {
   onToggleTheme: () => void;
   onSearch: (query: string) => void;
   onProfileClick: () => void;
-  onLogout: () => void;
   onVideoClick: (video: Video) => void;
   onUploadClick: () => void;
   // Obre la pàgina d'analítiques d'un vídeo propi
@@ -36,7 +35,6 @@ export default function ProfilePage({
   onToggleTheme,
   onSearch,
   onProfileClick,
-  onLogout,
   onVideoClick,
   onUploadClick,
   onViewAnalytics,
@@ -48,8 +46,6 @@ export default function ProfilePage({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saved, setSaved] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [logoutError, setLogoutError] = useState('');
   const [likedVideos, setLikedVideos] = useState<Video[]>([]);
   const [likedVideosLoading, setLikedVideosLoading] = useState(true);
   const [likedVideosError, setLikedVideosError] = useState('');
@@ -234,19 +230,6 @@ export default function ProfilePage({
     }
   };
 
-  const handleLogout = async () => {
-    setLoggingOut(true);
-    setLogoutError('');
-    try {
-      // El backend invalida la sessió i esborra la cookie JSESSIONID (respon 204)
-      await axios.post(`${getEnv().API_BASE_URL}/auth/logout`, null, { withCredentials: true });
-      onLogout();
-    } catch {
-      setLogoutError('You could not be logged out. Please try again.');
-      setLoggingOut(false);
-    }
-  };
-
   return (
     <>
       <Navbar
@@ -360,15 +343,6 @@ export default function ProfilePage({
                 <p className="profile-empty-state">You haven’t liked any videos yet.</p>
               )}
             </section>
-
-            <button type="button" className="profile-logout-button" onClick={handleLogout} disabled={loggingOut}>
-              {loggingOut ? 'Logging out...' : 'Log out'}
-            </button>
-            {logoutError && (
-              <p className="profile-error-message" role="alert">
-                {logoutError}
-              </p>
-            )}
           </>
         )}
       </main>

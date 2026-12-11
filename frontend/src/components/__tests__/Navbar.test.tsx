@@ -14,7 +14,7 @@ describe('Navbar component', () => {
     expect(screen.getByRole('button', { name: /log in/i })).toBeInTheDocument();
     // Sense sessió no es mostra el cercle del perfil
     expect(screen.queryByLabelText('User avatar')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'View profile' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open account menu' })).not.toBeInTheDocument();
     expect(document.querySelector('.navbar-avatar-placeholder')).not.toBeInTheDocument();
   });
 
@@ -77,7 +77,7 @@ describe('Navbar component', () => {
     expect(avatarImg).toHaveAttribute('referrerPolicy', 'no-referrer');
   });
 
-  it('opens the profile when the logged-in user clicks their avatar', () => {
+  it('opens the account menu and goes to the profile from Edit profile', () => {
     const handleProfileClick = jest.fn();
     const mockUser: User = {
       id: '123',
@@ -90,8 +90,14 @@ describe('Navbar component', () => {
 
     render(<Navbar user={mockUser} onProfileClick={handleProfileClick} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /view profile/i }));
+    // Clicar l'avatar ja no obre el perfil directament: obre el menú
+    fireEvent.click(screen.getByRole('button', { name: 'Open account menu' }));
+    expect(handleProfileClick).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu', { name: 'Account' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit profile' }));
     expect(handleProfileClick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('renders avatar placeholder and hides login button when user has no pictureUrl', () => {
@@ -106,7 +112,7 @@ describe('Navbar component', () => {
     render(<Navbar user={mockUser} />);
 
     expect(screen.queryByRole('button', { name: /log in/i })).not.toBeInTheDocument();
-    const profileButton = screen.getByRole('button', { name: 'View profile' });
+    const profileButton = screen.getByRole('button', { name: 'Open account menu' });
     expect(profileButton.querySelector('.navbar-avatar-placeholder')).toBeInTheDocument();
   });
 });

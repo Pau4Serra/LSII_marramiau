@@ -15,6 +15,7 @@ import ChannelPage from './pages/ChannelPage';
 import { getEnv } from './utils/Env';
 import { getSavedProfile } from './utils/profileStorage';
 import { getSavedTheme, saveTheme } from './utils/themeStorage';
+import { LOGOUT_EVENT } from './utils/session';
 import { User } from './types/user';
 import axios from 'axios';
 
@@ -222,11 +223,16 @@ function App() {
     if (updatedUser.channelName !== currentUser?.channelName) searchVideos(searchQuery);
   };
 
-  const handleLogout = () => {
-    setCurrentUser(null);
-    window.history.pushState({}, '', '/');
-    setPath('/');
-  };
+  useEffect(() => {
+    // El menú de l'avatar tanca la sessió al backend i avisa amb aquest event
+    const handleLogout = () => {
+      setCurrentUser(null);
+      window.history.pushState({}, '', '/');
+      setPath('/');
+    };
+    window.addEventListener(LOGOUT_EVENT, handleLogout);
+    return () => window.removeEventListener(LOGOUT_EVENT, handleLogout);
+  }, []);
 
   const toggleTheme = () => {
     const nextDarkMode = !darkMode;
@@ -264,7 +270,6 @@ function App() {
           onToggleTheme={toggleTheme}
           onSearch={handleSearch}
           onProfileClick={handleProfileClick}
-          onLogout={handleLogout}
           onVideoClick={handleVideoClick}
           onUploadClick={handleUploadClick}
           onViewAnalytics={handleViewAnalytics}

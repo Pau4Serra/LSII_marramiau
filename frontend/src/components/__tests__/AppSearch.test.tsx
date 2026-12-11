@@ -75,6 +75,33 @@ describe('App search results', () => {
     expect(screen.getByText('25 subscribers')).toBeInTheDocument();
   });
 
+  it('logs out from the avatar menu and goes back to the home page as a guest', async () => {
+    const user = {
+      id: 'user-1',
+      name: 'Taylor',
+      channelName: 'Taylor Channel',
+      subscribers: 0,
+      email: 'u@example.com',
+    };
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/startup/status')) return Promise.resolve({ status: 200, data: { ready: true } });
+      if (url.endsWith('/users/me')) return Promise.resolve({ status: 200, data: user });
+      return Promise.resolve({ status: 200, data: [] });
+    });
+    jest.mocked(axios.post).mockResolvedValueOnce({ status: 204 });
+    window.history.pushState({}, '', '/profile');
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open account menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
+
+    expect(await screen.findByRole('button', { name: 'Log in' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open account menu' })).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+    expect(axios.post).toHaveBeenCalledWith('other/auth/logout', null, { withCredentials: true });
+  });
+
   it('restores the account theme even when the logged-out theme is different', async () => {
     const user = {
       id: 'user-1',

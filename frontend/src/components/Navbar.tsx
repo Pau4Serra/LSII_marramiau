@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { User } from '../types/user';
+import UserMenu from './UserMenu';
 import './Navbar.css';
 
 interface NavbarProps {
   user?: User | null;
   onSearch?: (query: string) => void;
   onLoginClick?: () => void;
+  // Obre la pàgina de perfil des de l'opció "Edit profile" del menú de l'avatar
   onProfileClick?: () => void;
   darkMode?: boolean;
   onToggleTheme?: () => void;
@@ -91,18 +93,7 @@ export const Navbar = ({
           </button>
           {/* Sense sessió només es mostra el botó d'iniciar sessió, sense el cercle del perfil */}
           {user ? (
-            <button type="button" className="navbar-profile-btn" onClick={onProfileClick} aria-label="View profile">
-              {user.pictureUrl ? (
-                <img
-                  src={user.pictureUrl}
-                  alt={user.name || 'User avatar'}
-                  className="navbar-avatar-img"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <span className="navbar-avatar-placeholder" aria-hidden="true" />
-              )}
-            </button>
+            <UserMenu user={user} onEditProfile={onProfileClick} />
           ) : (
             <button type="button" className="navbar-login-btn" onClick={onLoginClick}>
               Log in
