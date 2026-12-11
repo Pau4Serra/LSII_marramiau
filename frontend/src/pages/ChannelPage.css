@@ -102,3 +102,20 @@
     height: 88px;
   }
 }
+
+/* Subscribe a la dreta, oposat a l'avatar (estil YouTube) */
+.channel-header .subscription-control {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .channel-header .subscription-control {
+    flex-basis: 100%;
+    margin-left: 0;
+    align-items: stretch;
+  }
+}
