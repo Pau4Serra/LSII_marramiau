@@ -5,20 +5,15 @@ import VideoMetadataFields from '../components/VideoMetadataFields';
 import { User } from '../types/user';
 import { Video } from '../types/video';
 import { getEnv } from '../utils/Env';
+import { MAX_TITLE_LENGTH, MAX_VIDEO_SIZE_BYTES, TOO_LARGE_MESSAGE, uploadErrorMessage } from '../utils/uploadErrors';
 import './UploadPage.css';
 
 // El backend només accepta vídeos MP4 i miniatures WEBP (POST /videos/upload, multipart)
 const ACCEPTED_VIDEO_TYPE = 'video/mp4';
 const THUMBNAIL_TYPE = 'image/webp';
 
-const uploadErrorMessage = (error: unknown) => {
-  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-  if (status === 401 || status === 403) return 'You need to log in again to upload videos.';
-  if (status === 413) return 'This video is too large. The maximum size is 100 MB.';
-  if (status === 415) return 'Only MP4 videos can be uploaded.';
-  if (status === 400) return 'Please check the video details and try again.';
-  return 'Your video could not be uploaded. Please try again.';
-};
+const formatList = (items: string[]) =>
+  items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 
 interface UploadPageProps {
   user: User | null;
@@ -53,6 +48,7 @@ export default function UploadPage({
   const [thumbnailError, setThumbnailError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const thumbnailInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -141,6 +137,22 @@ export default function UploadPage({
     setThumbnailError('');
     if (file && file.type !== ACCEPTED_VIDEO_TYPE) {
       setFileError('Only MP4 videos can be uploaded.');
+      // Buida l'input perquè no mostri el nom d'un fitxer rebutjat
+      event.target.value = '';
+      setVideoFile(null);
+      return;
+    }
+    if (file && file.size === 0) {
+      setFileError('This file is empty. Please choose another video.');
+      // Buida l'input perquè no mostri el nom d'un fitxer rebutjat
+      event.target.value = '';
+      setVideoFile(null);
+      return;
+    }
+    if (file && file.size > MAX_VIDEO_SIZE_BYTES) {
+      setFileError(TOO_LARGE_MESSAGE);
+      // Buida l'input perquè no mostri el nom d'un fitxer rebutjat
+      event.target.value = '';
       setVideoFile(null);
       return;
     }
@@ -171,6 +183,16 @@ export default function UploadPage({
     description.trim() !== '' &&
     !uploading;
 
+  // Explica per què el botó està desactivat
+  const missingFields = [
+    !videoFile && 'a video file',
+    title.trim() === '' && 'a title',
+    description.trim() === '' && 'a description',
+    videoFile && selectedThumbnail === null && !thumbnailError && 'a thumbnail (still being prepared)',
+  ].filter((field): field is string => Boolean(field));
+  const missingFieldsMessage =
+    user && !uploading && missingFields.length > 0 ? `To upload, add ${formatList(missingFields)}.` : '';
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canUpload || !videoFile || !selectedThumbnail || duration === null) return;
@@ -192,14 +214,21 @@ export default function UploadPage({
 
     setUploading(true);
     setUploadError('');
+    setUploadProgress(0);
     try {
       const response = await axios.post<Video>(`${getEnv().API_BASE_URL}/videos/upload`, formData, {
         withCredentials: true,
+        // Amb aquesta capçalera Spring Security respon 401 en lloc de redirigir a Google
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        onUploadProgress: (event) => {
+          if (event.total) setUploadProgress(Math.round((event.loaded / event.total) * 100));
+        },
       });
       onUploaded(response.data);
     } catch (error) {
       setUploadError(uploadErrorMessage(error));
       setUploading(false);
+      setUploadProgress(null);
     }
   };
 
@@ -299,9 +328,13 @@ export default function UploadPage({
               type="text"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
+              maxLength={MAX_TITLE_LENGTH}
               disabled={uploading}
               required
             />
+            {title.length >= MAX_TITLE_LENGTH && (
+              <p className="upload-field-hint">Titles can be up to {MAX_TITLE_LENGTH} characters.</p>
+            )}
 
             <label htmlFor="upload-description">Description</label>
             <textarea
@@ -326,6 +359,13 @@ export default function UploadPage({
           <button type="submit" className="upload-submit-button" disabled={!canUpload}>
             {uploading ? 'Uploading...' : 'Upload video'}
           </button>
+          {missingFieldsMessage && <p className="upload-missing-hint">{missingFieldsMessage}</p>}
+          {uploading && uploadProgress !== null && (
+            <div className="upload-progress">
+              <progress max={100} value={uploadProgress} aria-label="Upload progress" />
+              <span>{uploadProgress < 100 ? `${uploadProgress}%` : 'Processing video...'}</span>
+            </div>
+          )}
           {uploadError && (
             <p className="upload-error upload-submit-error" role="alert">
               {uploadError}

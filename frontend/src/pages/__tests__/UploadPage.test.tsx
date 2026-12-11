@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import axios from 'axios';
 import UploadPage from '../UploadPage';
+import { MAX_VIDEO_SIZE_BYTES, uploadErrorMessage } from '../../utils/uploadErrors';
 import { User } from '../../types/user';
 
 jest.mock('axios', () => {
@@ -145,7 +146,11 @@ describe('UploadPage', () => {
     expect(screen.getByRole('button', { name: 'Uploading...' })).toBeDisabled();
     await waitFor(() => expect(props.onUploaded).toHaveBeenCalledWith(uploaded));
 
-    expect(mockedPost).toHaveBeenCalledWith('other/videos/upload', expect.any(FormData), { withCredentials: true });
+    expect(mockedPost).toHaveBeenCalledWith(
+      'other/videos/upload',
+      expect.any(FormData),
+      expect.objectContaining({ withCredentials: true })
+    );
     const formData = mockedPost.mock.calls[0][1] as FormData;
     const file = formData.get('file') as File;
     const thumbnail = formData.get('thumbnail') as File;
@@ -225,6 +230,61 @@ describe('UploadPage', () => {
     expect(screen.getByRole('button', { name: 'Upload video' })).toBeEnabled();
   });
 
+  it('rejects videos larger than 100 MB before uploading', async () => {
+    mockReadableVideo();
+    await renderUploadPage();
+    const bigFile = new File(['video-content'], 'big.mp4', { type: 'video/mp4' });
+    Object.defineProperty(bigFile, 'size', { value: MAX_VIDEO_SIZE_BYTES + 1 });
+
+    fillAndSelectVideo(bigFile);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('This video is too large. The maximum size is 100 MB.');
+    expect(screen.queryByText('big.mp4')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload video' })).toBeDisabled();
+  });
+
+  it('rejects empty video files', async () => {
+    mockReadableVideo();
+    await renderUploadPage();
+
+    fillAndSelectVideo(new File([], 'empty.mp4', { type: 'video/mp4' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('This file is empty. Please choose another video.');
+  });
+
+  it('explains which fields are missing while the upload button is disabled', async () => {
+    await renderUploadPage();
+
+    expect(screen.getByText('To upload, add a video file, a title and a description.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Video title'), { target: { value: 'A new video' } });
+    expect(screen.getByText('To upload, add a video file and a description.')).toBeInTheDocument();
+  });
+
+  it('limits the title to 255 characters', async () => {
+    await renderUploadPage();
+
+    expect(screen.getByLabelText('Video title')).toHaveAttribute('maxLength', '255');
+    fireEvent.change(screen.getByLabelText('Video title'), { target: { value: 'a'.repeat(255) } });
+    expect(screen.getByText('Titles can be up to 255 characters.')).toBeInTheDocument();
+  });
+
+  it('sends the XHR header so an expired session answers 401 instead of a redirect', async () => {
+    mockedPost.mockResolvedValueOnce({ data: { id: 'video-1' } });
+    const media = mockReadableVideo();
+    await renderUploadPage();
+
+    fillAndSelectVideo();
+    if (!media.video) throw new Error('Expected a video metadata element');
+    fireEvent.loadedMetadata(media.video);
+    fireEvent.loadedData(media.video);
+    fireEvent.submit(screen.getByRole('button', { name: 'Upload video' }).closest('form') as HTMLFormElement);
+
+    await waitFor(() => expect(mockedPost).toHaveBeenCalled());
+    const config = mockedPost.mock.calls[mockedPost.mock.calls.length - 1][2];
+    expect(config?.headers).toEqual(expect.objectContaining({ 'X-Requested-With': 'XMLHttpRequest' }));
+    expect(config?.onUploadProgress).toEqual(expect.any(Function));
+  });
+
   it('rejects files that are not MP4 videos', async () => {
     mockReadableVideo();
     await renderUploadPage();
@@ -284,5 +344,43 @@ describe('UploadPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Could not read the duration');
     expect(screen.queryByLabelText(/duration/i)).not.toBeInTheDocument();
     expect(document.querySelector<HTMLInputElement>('input[name="duration"]')).toHaveValue('');
+  });
+});
+
+describe('uploadErrorMessage', () => {
+  const httpError = (status?: number) =>
+    Object.assign(new Error('Request failed'), {
+      isAxiosError: true,
+      response: status === undefined ? undefined : { status },
+    });
+
+  it.each([
+    [401, 'Your session has expired. Please log in again to upload videos.'],
+    [403, 'Your session has expired. Please log in again to upload videos.'],
+    [404, 'Your account could not be found. Please log in again.'],
+    [400, 'Some video details are not valid. Please check the title, category and tags.'],
+    [413, 'This video is too large. The maximum size is 100 MB.'],
+    [415, 'Only MP4 videos with a WEBP thumbnail can be uploaded.'],
+    [500, 'Something went wrong on the server while saving your video. Please try again later.'],
+    [502, 'The media server did not respond. Please try again later.'],
+    [503, 'Video storage is not available right now. Please try again later.'],
+    [504, 'The media server did not respond. Please try again later.'],
+    [418, 'Your video could not be uploaded. Please try again.'],
+  ])('maps HTTP %i to a readable message', (status, message) => {
+    expect(uploadErrorMessage(httpError(status))).toBe(message);
+  });
+
+  it('reports a server that cannot be reached', () => {
+    expect(uploadErrorMessage(httpError())).toBe('Could not reach the server. Check your connection and try again.');
+  });
+
+  it('reports when the browser is offline', () => {
+    const onLine = jest.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(uploadErrorMessage(httpError())).toBe('You are offline. Check your internet connection and try again.');
+    onLine.mockRestore();
+  });
+
+  it('falls back to a generic message for unexpected errors', () => {
+    expect(uploadErrorMessage(new Error('boom'))).toBe('Your video could not be uploaded. Please try again.');
   });
 });
