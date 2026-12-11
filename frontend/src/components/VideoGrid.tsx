@@ -13,6 +13,8 @@ export interface VideoGridProps {
   onVideoClick?: (video: Video) => void;
   loading?: boolean;
   renderActions?: (video: Video) => ReactNode;
+  hideChannel?: boolean;
+  showUploadDate?: boolean;
 }
 
 export const VideoGrid = ({
@@ -23,6 +25,8 @@ export const VideoGrid = ({
   onPageChange,
   onVideoClick,
   renderActions,
+  hideChannel,
+  showUploadDate,
 }: VideoGridProps) => {
   const [internalPage, setInternalPage] = useState(1);
   const isControlled = controlledPage !== undefined;
@@ -57,7 +61,14 @@ export const VideoGrid = ({
       <div className="video-grid">
         {hasVideos
           ? paginatedVideos.map((video) => (
-              <VideoCard key={video.id} video={video} onClick={onVideoClick} actions={renderActions?.(video)} />
+              <VideoCard
+                key={video.id}
+                video={video}
+                onClick={onVideoClick}
+                actions={renderActions?.(video)}
+                hideChannel={hideChannel}
+                showUploadDate={showUploadDate}
+              />
             ))
           : Array.from({ length: placeholderCount }).map((_, index) => <VideoCard key={`placeholder-${index}`} />)}
       </div>

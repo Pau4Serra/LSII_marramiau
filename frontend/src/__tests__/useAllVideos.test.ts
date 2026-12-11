@@ -58,4 +58,19 @@ describe('useAllVideos ordering', () => {
 
     await waitFor(() => expect(result.current.value).toEqual([expect.objectContaining({ categories: ['MUSIC'] })]));
   });
+
+  it('keeps the channel id so the card can link to the channel page', async () => {
+    jest.mocked(axios.get).mockResolvedValueOnce({
+      status: 200,
+      data: [{ id: 1, title: 'Song', channelId: 'channel-1', channelName: 'Marc Travels' }],
+    });
+
+    const { result } = renderHook(() => useAllVideos());
+
+    await waitFor(() =>
+      expect(result.current.value).toEqual([
+        expect.objectContaining({ channelId: 'channel-1', channelName: 'Marc Travels' }),
+      ])
+    );
+  });
 });

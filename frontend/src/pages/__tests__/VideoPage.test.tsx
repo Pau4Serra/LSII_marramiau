@@ -374,3 +374,54 @@ describe('VideoPage recommendations', () => {
     expect(titles).not.toContain('Test video');
   });
 });
+
+describe('VideoPage channel link', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const mockRequests = (channelResponse: Promise<unknown>) => {
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/videos/video-1')) {
+        return Promise.resolve({ data: { ...video, channelId: 'channel-1', channelName: 'Marc Travels' } });
+      }
+      if (url.endsWith('/videos/video-1/like'))
+        return Promise.resolve({ data: { likeCount: 4, likedByCurrentUser: false } });
+      if (url.endsWith('/users/channel-1')) return channelResponse;
+      return Promise.reject(new Error(`Unexpected request ${url}`));
+    });
+  };
+
+  it('shows the channel avatar and subscribers and opens the channel page', async () => {
+    mockRequests(
+      Promise.resolve({
+        data: {
+          id: 'channel-1',
+          channelName: 'Marc Travels',
+          pictureUrl: 'https://example.com/me.png',
+          subscribers: 1500,
+        },
+      })
+    );
+
+    render(<VideoPage videoId="video-1" />);
+
+    const channelButton = await screen.findByRole('button', { name: 'Go to Marc Travels channel' });
+    expect(await within(channelButton).findByText('1.5k subscribers')).toBeInTheDocument();
+    expect(channelButton.querySelector('img')).toHaveAttribute('src', 'https://example.com/me.png');
+
+    fireEvent.click(channelButton);
+    expect(window.location.pathname).toBe('/channels/channel-1');
+    window.history.pushState({}, '', '/');
+  });
+
+  it('keeps the channel link with a default avatar when the channel request fails', async () => {
+    mockRequests(Promise.reject(new Error('fail')));
+
+    render(<VideoPage videoId="video-1" />);
+
+    const channelButton = await screen.findByRole('button', { name: 'Go to Marc Travels channel' });
+    expect(within(channelButton).getByTestId('channel-avatar-default')).toHaveTextContent('M');
+    expect(within(channelButton).queryByText(/subscribers/)).not.toBeInTheDocument();
+  });
+});

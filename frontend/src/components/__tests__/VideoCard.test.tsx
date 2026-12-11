@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import VideoCard, { formatViews, formatDuration } from '../VideoCard';
+import VideoCard, { formatViews, formatDuration, formatTimeAgo } from '../VideoCard';
 
 describe('VideoCard component', () => {
   it('renders placeholder when no video is provided', () => {
@@ -103,6 +103,64 @@ describe('VideoCard component', () => {
       expect(formatViews('not-a-number')).toBe('not-a-number');
       expect(formatViews(undefined)).toBe('');
       expect(formatViews('')).toBe('');
+    });
+  });
+
+  describe('channel link', () => {
+    const channelVideo = {
+      id: 7,
+      title: 'Channel video',
+      channelId: 'channel-1',
+      channelName: 'Marc Travels',
+      viewsCount: 5,
+    };
+
+    it('opens the channel page without opening the video', () => {
+      const onClick = jest.fn();
+      const onPopState = jest.fn();
+      window.addEventListener('popstate', onPopState);
+
+      render(<VideoCard video={channelVideo} onClick={onClick} />);
+      fireEvent.click(screen.getByRole('link', { name: 'Go to Marc Travels channel' }));
+
+      expect(window.location.pathname).toBe('/channels/channel-1');
+      expect(onPopState).toHaveBeenCalled();
+      expect(onClick).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(screen.getByRole('link', { name: 'Go to Marc Travels channel' }), { key: 'Enter' });
+      expect(onClick).not.toHaveBeenCalled();
+      window.removeEventListener('popstate', onPopState);
+      window.history.pushState({}, '', '/');
+    });
+
+    it('shows plain text when the video has no channel id and can hide the channel', () => {
+      const { rerender } = render(<VideoCard video={{ ...channelVideo, channelId: undefined }} />);
+      expect(screen.getByText('Marc Travels')).not.toHaveAttribute('role');
+
+      rerender(<VideoCard video={channelVideo} hideChannel />);
+      expect(screen.queryByText('Marc Travels')).not.toBeInTheDocument();
+    });
+
+    it('shows the upload date when requested', () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-11T12:00:00Z'));
+      render(<VideoCard video={{ ...channelVideo, uploadDate: '2026-11-27T12:00:00Z' }} showUploadDate />);
+      expect(screen.getByText('2 weeks ago')).toBeInTheDocument();
+      jest.useRealTimers();
+    });
+  });
+
+  describe('formatTimeAgo', () => {
+    const now = new Date('2026-12-11T12:00:00Z');
+    it('formats relative dates', () => {
+      expect(formatTimeAgo('2026-12-11T11:59:30Z', now)).toBe('just now');
+      expect(formatTimeAgo('2026-12-11T11:00:00Z', now)).toBe('1 hour ago');
+      expect(formatTimeAgo('2026-12-08T12:00:00Z', now)).toBe('3 days ago');
+      expect(formatTimeAgo('2026-10-01T12:00:00Z', now)).toBe('2 months ago');
+      expect(formatTimeAgo('2024-12-01T12:00:00Z', now)).toBe('2 years ago');
+    });
+    it('returns an empty string for missing or invalid dates', () => {
+      expect(formatTimeAgo(undefined, now)).toBe('');
+      expect(formatTimeAgo('not a date', now)).toBe('');
     });
   });
 });

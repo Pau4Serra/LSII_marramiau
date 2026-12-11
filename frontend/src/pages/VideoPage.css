@@ -58,6 +58,46 @@
   color: var(--muted-text);
 }
 
+.video-page-channel-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 12px 4px 4px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--app-text);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+.video-page-channel-link:hover {
+  background-color: var(--control-background);
+}
+
+.video-page-channel-link:focus-visible {
+  outline: 2px solid #4b83d1;
+  outline-offset: 2px;
+}
+
+.video-page-channel-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.video-page-channel-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.video-page-channel-subscribers {
+  color: var(--muted-text);
+  font-size: 12px;
+}
+
 .video-engagement {
   display: flex;
   align-items: center;

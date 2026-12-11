@@ -291,6 +291,7 @@ public class VideoService {
             video.getDuration(),
             video.getDescription(),
             urls.thumbnailUrl(),
+            video.getChannel().getId(),
             video.getChannel().getChannelName(),
             video.getViewCount(),
             video.getLikeCount(),

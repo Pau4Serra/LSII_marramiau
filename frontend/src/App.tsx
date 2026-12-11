@@ -11,6 +11,7 @@ import VideoPage from './pages/VideoPage';
 import ProfilePage from './pages/ProfilePage';
 import UploadPage from './pages/UploadPage';
 import AnalyticsPage from './pages/AnalyticsPage';
+import ChannelPage from './pages/ChannelPage';
 import { getEnv } from './utils/Env';
 import { getSavedProfile } from './utils/profileStorage';
 import { getSavedTheme, saveTheme } from './utils/themeStorage';
@@ -234,6 +235,7 @@ function App() {
   };
   const videoMatch = path.match(/^\/videos\/([^/]+)$/);
   const analyticsMatch = path.match(/^\/videos\/([^/]+)\/analytics$/);
+  const channelMatch = path.match(/^\/channels\/([^/]+)$/);
 
   return (
     <div className={`App${darkMode ? ' App--dark' : ''}`}>
@@ -281,6 +283,17 @@ function App() {
       ) : analyticsMatch ? (
         <AnalyticsPage
           videoId={analyticsMatch[1]}
+          user={currentUser}
+          onLoginClick={handleLoginClick}
+          darkMode={darkMode}
+          onToggleTheme={toggleTheme}
+          onSearch={handleSearch}
+          onProfileClick={handleProfileClick}
+          onVideoClick={handleVideoClick}
+        />
+      ) : channelMatch ? (
+        <ChannelPage
+          channelId={channelMatch[1]}
           user={currentUser}
           onLoginClick={handleLoginClick}
           darkMode={darkMode}
