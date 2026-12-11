@@ -22,7 +22,6 @@ const props = {
   onToggleTheme: jest.fn(),
   onSearch: jest.fn(),
   onProfileClick: jest.fn(),
-  onLogout: jest.fn(),
   onVideoClick: jest.fn(),
   onUploadClick: jest.fn(),
 };

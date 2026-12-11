@@ -35,7 +35,6 @@ const defaultProps = {
   onToggleTheme: jest.fn(),
   onSearch: jest.fn(),
   onProfileClick: jest.fn(),
-  onLogout: jest.fn(),
   onUploadClick: jest.fn(),
   onVideosChanged: jest.fn(),
 };
@@ -64,7 +63,8 @@ describe('ProfilePage', () => {
     expect(await screen.findByText('My video')).toBeInTheDocument();
     expect(mockedAxios.get).toHaveBeenCalledWith('other/users/me/videos', { withCredentials: true });
     expect(screen.getByRole('button', { name: 'Upload video' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+    // El logout ara és al menú de l'avatar de la navbar, no a la pàgina de perfil
+    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
   });
 
   it('shows an empty state when the user has not uploaded videos', async () => {
@@ -129,27 +129,6 @@ describe('ProfilePage', () => {
       { withCredentials: true }
     );
     expect(defaultProps.onProfileUpdate).toHaveBeenCalledWith({ ...user, channelName: 'My new channel' });
-  });
-
-  it('logs out through the backend and notifies the parent', async () => {
-    mockedAxios.post.mockResolvedValueOnce({ status: 204 });
-    render(<ProfilePage {...defaultProps} />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
-
-    await waitFor(() => expect(defaultProps.onLogout).toHaveBeenCalledTimes(1));
-    expect(mockedAxios.post).toHaveBeenCalledWith('other/auth/logout', null, { withCredentials: true });
-  });
-
-  it('shows an error and keeps the user logged in when logout fails', async () => {
-    mockedAxios.post.mockRejectedValueOnce(new Error('Network error'));
-    render(<ProfilePage {...defaultProps} />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('You could not be logged out. Please try again.');
-    expect(defaultProps.onLogout).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeEnabled();
   });
 
   it('edits the title and description of an uploaded video', async () => {

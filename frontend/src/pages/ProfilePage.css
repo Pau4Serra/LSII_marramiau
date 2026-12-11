@@ -38,8 +38,7 @@
   color: var(--app-text);
 }
 
-.profile-primary-button,
-.profile-logout-button {
+.profile-primary-button {
   width: fit-content;
   padding: 10px 16px;
   border: 0;
@@ -114,16 +113,6 @@
   grid-template-columns: none;
   grid-auto-flow: column;
   grid-auto-columns: minmax(240px, 300px);
-}
-
-.profile-logout-button {
-  margin-top: 30px;
-  background: var(--control-background);
-  color: var(--app-text);
-}
-
-.profile-logout-button:hover {
-  background: var(--control-hover);
 }
 
 @media (max-width: 600px) {
