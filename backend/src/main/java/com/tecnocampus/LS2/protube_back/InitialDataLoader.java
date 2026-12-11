@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.tecnocampus.LS2.protube_back.model.*;
 import com.tecnocampus.LS2.protube_back.persistance.UserRepository;
 import com.tecnocampus.LS2.protube_back.persistance.VideoRepository;
+import com.tecnocampus.LS2.protube_back.persistance.CategoryRepository;
 import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
 import com.tecnocampus.LS2.protube_back.services.media.OciMediaClientService;
 import com.tecnocampus.LS2.protube_back.services.media.MediaReconciler;
@@ -28,12 +29,15 @@ import java.util.ArrayList;
 import java.util.UUID;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 
 @Component
 public class InitialDataLoader implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(InitialDataLoader.class);
     private final VideoRepository videos;
     private final UserRepository users;
+    private final CategoryRepository categories;
     private final ObjectMapper mapper;
     private final LocalMediaStorage local;
     private final OciMediaClientService oci;
@@ -41,13 +45,14 @@ public class InitialDataLoader implements ApplicationRunner {
 
     public InitialDataLoader(VideoRepository videos, UserRepository users, ObjectMapper mapper,
                              LocalMediaStorage local,
-                             OciMediaClientService oci, MediaReconciler reconciler) {
+                             OciMediaClientService oci, MediaReconciler reconciler, CategoryRepository categories) {
         this.videos = videos;
         this.users = users;
         this.mapper = mapper;
         this.local = local;
         this.oci = oci;
         this.reconciler = reconciler;
+        this.categories = categories;
     }
 
     // Spring invokes this method once at startup, after the schema is ready.
@@ -55,6 +60,10 @@ public class InitialDataLoader implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) throws IOException {
+        for (CategoryCode code : CategoryCode.values()) {
+            if (!categories.existsById(code)) categories.save(new Category(code));
+        }
+        categories.flush();
         if (!local.hasCatalog()) {
             LOG.info("Initial catalog not imported: original/upload directories are not configured");
             reconciler.reconcile(videos.findAll(), Set.of());
@@ -63,11 +72,17 @@ public class InitialDataLoader implements ApplicationRunner {
         if (!oci.isConfigured()) LOG.warn("OCI catalog publication skipped: service key is not configured");
         int inserted = 0, existing = 0, skipped = 0;
         Set<UUID> verifiedOci = new HashSet<>();
+        Map<String, Integer> catalogSubscribers = new HashMap<>();
         try (var files = Files.list(local.storeDirectory())) {
             for (Path json : files.filter(path -> path.toString().endsWith(".json")).sorted().toList()) {
                 Video candidate;
                 try {
-                    candidate = readVideo(json);
+                    CatalogVideo entry = readVideo(json);
+                    candidate = entry.video();
+                    if (entry.subscribers() != null) {
+                        // Several videos may contain snapshots of the same catalog channel.
+                        catalogSubscribers.merge(candidate.getChannel().getGoogleSubject(), entry.subscribers(), Math::max);
+                    }
                 } catch (IOException | IllegalArgumentException | DateTimeException error) {
                     LOG.warn("Skipping initial triplet {}: {}", json.getFileName(), error.getMessage());
                     skipped++;
@@ -85,7 +100,8 @@ public class InitialDataLoader implements ApplicationRunner {
                 Path mp4 = json.resolveSibling(stem + ".mp4");
                 Path webp = json.resolveSibling(stem + ".webp");
                 try {
-                    local.publishCatalog(video.getId(), mp4, webp);
+                    // Existing videos may have an owner-edited thumbnail; keep it on restart.
+                    local.publishCatalog(video.getId(), mp4, webp, stored != null);
                     video.setLocalAvailable(true);
                 } catch (IOException | RuntimeException error) {
                     video.setLocalAvailable(false);
@@ -115,11 +131,21 @@ public class InitialDataLoader implements ApplicationRunner {
                 inserted++;
             }
         }
+        // Sync even when all videos already exist. Missing/hidden metadata must not reset a known count.
+        catalogSubscribers.forEach((subject, subscribers) -> {
+            User channel = users.findUserByGoogleSubject(subject);
+            if (channel != null && !subscribers.equals(channel.getSubscribers())) {
+                channel.setSubscribers(subscribers);
+                users.save(channel);
+            }
+        });
         LOG.info("Initial catalog: {} inserted, {} existing, {} skipped", inserted, existing, skipped);
         reconciler.reconcile(videos.findAll(), verifiedOci);
     }
 
-    private Video readVideo(Path json) throws IOException {
+    private record CatalogVideo(Video video, Integer subscribers) {}
+
+    private CatalogVideo readVideo(Path json) throws IOException {
         String filename = json.getFileName().toString();
         String stem = filename.substring(0, filename.length() - ".json".length());
         if (!stem.matches("[0-9]+")) {
@@ -156,11 +182,20 @@ public class InitialDataLoader implements ApplicationRunner {
             categories.add(category.asText());
         }
         video.setCategories(Category.fromMetadataList(categories));
+        for (JsonNode tag : array(meta, "tags")) {
+            if (!tag.isTextual() || tag.asText().isBlank() || tag.asText().strip().length() > 100) {
+                throw new IllegalArgumentException("Invalid tag");
+            }
+            video.getTags().add(new Tag(tag.asText().strip()));
+        }
 
         String channelName = text(meta, "channel", 255);
         String channelId = UUID.nameUUIDFromBytes(channelName.getBytes(StandardCharsets.UTF_8)).toString();
+        Integer subscribers = meta.path("channel_follower_count").isMissingNode()
+                || meta.path("channel_follower_count").isNull() ? null
+                : (int) counter(meta, "channel_follower_count", Integer.MAX_VALUE);
         video.setChannel(new User("catalog-channel:" + channelId, channelId + "@catalog.invalid",
-                channelName, null, null, false));
+                channelName, null, channelName, subscribers, null, false));
         for (JsonNode entry : array(meta, "comments")) {
             Comment comment = new Comment();
             comment.setContent(text(entry, "text", Integer.MAX_VALUE));
@@ -171,7 +206,7 @@ public class InitialDataLoader implements ApplicationRunner {
             video.getComments().add(comment);
         }
         video.setId(mediaId(mp4, webp));
-        return video;
+        return new CatalogVideo(video, subscribers);
     }
 
     private static String text(JsonNode node, String field, int maxLength) {

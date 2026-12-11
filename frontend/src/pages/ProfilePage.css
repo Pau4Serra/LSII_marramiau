@@ -38,8 +38,7 @@
   color: var(--app-text);
 }
 
-.profile-primary-button,
-.profile-logout-button {
+.profile-primary-button {
   width: fit-content;
   padding: 10px 16px;
   border: 0;
@@ -101,14 +100,19 @@
   color: var(--muted-text);
 }
 
-.profile-logout-button {
-  margin-top: 30px;
-  background: var(--control-background);
-  color: var(--app-text);
+.profile-liked-videos-scroll {
+  overflow-x: auto;
 }
 
-.profile-logout-button:hover {
-  background: var(--control-hover);
+.profile-liked-videos-scroll .video-grid-container {
+  max-width: none;
+  padding: 16px 0 24px;
+}
+
+.profile-liked-videos-scroll .video-grid {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(240px, 300px);
 }
 
 @media (max-width: 600px) {

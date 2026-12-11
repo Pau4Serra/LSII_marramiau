@@ -9,6 +9,8 @@ jest.mock('axios');
 const user: User = {
   id: 'user-1',
   name: 'Taylor',
+  channelName: 'Taylor Channel',
+  subscribers: 0,
   email: 'taylor@example.com',
 };
 
@@ -20,7 +22,6 @@ const props = {
   onToggleTheme: jest.fn(),
   onSearch: jest.fn(),
   onProfileClick: jest.fn(),
-  onLogout: jest.fn(),
   onVideoClick: jest.fn(),
   onUploadClick: jest.fn(),
 };
@@ -30,7 +31,10 @@ describe('ProfilePage liked videos', () => {
     jest.mocked(axios.get).mockImplementation((url: string) =>
       Promise.resolve({
         data: url.endsWith('/liked-videos')
-          ? [{ id: 'liked-video', title: 'A liked video', channelName: 'Creator' }]
+          ? [
+              { id: 'liked-video', title: 'A liked video', channelName: 'Creator' },
+              { id: 'another-liked-video', title: 'Another liked video', channelName: 'Creator' },
+            ]
           : [],
       })
     );
@@ -39,6 +43,9 @@ describe('ProfilePage liked videos', () => {
 
     expect(await screen.findByText('A liked video')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Liked videos' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Liked videos carousel' })).toContainElement(
+      screen.getByText('Another liked video')
+    );
     expect(axios.get).toHaveBeenCalledWith(
       'other/users/me/liked-videos',
       expect.objectContaining({ withCredentials: true })

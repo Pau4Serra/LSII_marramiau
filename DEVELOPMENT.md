@@ -114,6 +114,13 @@ npm run dev
 
 ## 4. Tests, lint and formatting
 
+### Full-stack browser E2E
+
+See [docs/E2E.md](./docs/E2E.md) for the Playwright suite. From `frontend/`, run
+`npx playwright install chromium` once, then `npm run test:e2e` with Docker running.
+The suite builds an isolated React/Spring Boot/PostgreSQL stack and cleans it up
+afterward; it does not use your development database or media.
+
 ### Backend
 
 ```bash

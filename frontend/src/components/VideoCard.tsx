@@ -1,6 +1,7 @@
-import { ReactNode } from 'react';
+import { ReactNode, SyntheticEvent } from 'react';
 import { Video } from '../types/video';
 import { getEnv } from '../utils/Env';
+import { channelPath, navigateTo } from '../utils/navigation';
 import './VideoCard.css';
 
 interface VideoCardProps {
@@ -8,7 +9,31 @@ interface VideoCardProps {
   onClick?: (video: Video) => void;
   // Accions opcionals (p. ex. el menú de tres punts) a la dreta del títol
   actions?: ReactNode;
+  // A la pàgina d'un canal no cal repetir el nom del canal a cada targeta
+  hideChannel?: boolean;
+  showUploadDate?: boolean;
 }
+
+const TIME_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ['year', 365 * 24 * 3600],
+  ['month', 30 * 24 * 3600],
+  ['week', 7 * 24 * 3600],
+  ['day', 24 * 3600],
+  ['hour', 3600],
+  ['minute', 60],
+];
+
+export const formatTimeAgo = (date?: string, now: Date = new Date()): string => {
+  if (!date) return '';
+  const time = new Date(date).getTime();
+  if (isNaN(time)) return '';
+  const seconds = Math.max(0, Math.floor((now.getTime() - time) / 1000));
+  for (const [unit, unitSeconds] of TIME_UNITS) {
+    const value = Math.floor(seconds / unitSeconds);
+    if (value >= 1) return `${value} ${unit}${value === 1 ? '' : 's'} ago`;
+  }
+  return 'just now';
+};
 
 export const formatDuration = (seconds?: number | string): string => {
   if (seconds === undefined || seconds === null || seconds === '') return '';
@@ -48,7 +73,7 @@ export const formatViews = (views?: number | string): string => {
   return String(num);
 };
 
-export const VideoCard = ({ video, onClick, actions }: VideoCardProps) => {
+export const VideoCard = ({ video, onClick, actions, hideChannel = false, showUploadDate = false }: VideoCardProps) => {
   const isPlaceholder = !video || (!video.title && !video.thumbnail);
 
   if (isPlaceholder) {
@@ -63,6 +88,15 @@ export const VideoCard = ({ video, onClick, actions }: VideoCardProps) => {
   }
 
   const durationText = formatDuration(video.duration);
+  const channelName = hideChannel ? undefined : video.channelName;
+  const uploadedText = showUploadDate ? formatTimeAgo(video.uploadDate ?? video.createdAt) : '';
+  const channelId = video.channelId;
+
+  const openChannel = (event: SyntheticEvent) => {
+    // El clic al nom del canal no ha d'obrir el vídeo
+    event.stopPropagation();
+    if (channelId) navigateTo(channelPath(channelId));
+  };
 
   return (
     <div
@@ -71,6 +105,7 @@ export const VideoCard = ({ video, onClick, actions }: VideoCardProps) => {
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
         if ((e.key === 'Enter' || e.key === ' ') && onClick && video) {
           onClick(video);
         }
@@ -89,12 +124,29 @@ export const VideoCard = ({ video, onClick, actions }: VideoCardProps) => {
           <h3 className="video-title" title={video.title}>
             {video.title}
           </h3>
-          {(video.channelName || video.viewsCount !== undefined) && (
+          {(channelName || video.viewsCount !== undefined || uploadedText) && (
             <div className="video-metadata">
-              {video.channelName && <span className="video-channel">{video.channelName}</span>}
+              {channelName &&
+                (channelId ? (
+                  <span
+                    className="video-channel video-channel--link"
+                    role="link"
+                    tabIndex={0}
+                    aria-label={`Go to ${channelName} channel`}
+                    onClick={openChannel}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') openChannel(event);
+                    }}
+                  >
+                    {channelName}
+                  </span>
+                ) : (
+                  <span className="video-channel">{channelName}</span>
+                ))}
               {video.viewsCount !== undefined && (
                 <span className="video-views">{formatViews(video.viewsCount)} views</span>
               )}
+              {uploadedText && <span className="video-upload-date">{uploadedText}</span>}
             </div>
           )}
         </div>

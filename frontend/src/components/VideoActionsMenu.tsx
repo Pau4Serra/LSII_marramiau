@@ -5,10 +5,12 @@ interface VideoActionsMenuProps {
   videoTitle: string;
   onEdit: () => void;
   onDelete: () => void;
+  // Opcional: obre la pàgina d'analítiques del vídeo
+  onViewAnalytics?: () => void;
 }
 
-// Menú de tres punts per gestionar un vídeo propi (editar detalls o eliminar-lo)
-export default function VideoActionsMenu({ videoTitle, onEdit, onDelete }: VideoActionsMenuProps) {
+// Menú de tres punts per gestionar un vídeo propi (editar detalls, veure analítiques o eliminar-lo)
+export default function VideoActionsMenu({ videoTitle, onEdit, onDelete, onViewAnalytics }: VideoActionsMenuProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -58,6 +60,11 @@ export default function VideoActionsMenu({ videoTitle, onEdit, onDelete }: Video
           <button type="button" role="menuitem" onClick={choose(onEdit)}>
             Edit details
           </button>
+          {onViewAnalytics && (
+            <button type="button" role="menuitem" onClick={choose(onViewAnalytics)}>
+              View analytics
+            </button>
+          )}
           <button type="button" role="menuitem" className="video-actions-delete" onClick={choose(onDelete)}>
             Delete video
           </button>

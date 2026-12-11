@@ -4,10 +4,15 @@ import Navbar from '../components/Navbar';
 import VideoCard from '../components/VideoCard';
 import CommentSection from '../components/CommentSection';
 import VideoActionsMenu from '../components/VideoActionsMenu';
-import { DeleteVideoDialog, EditVideoDialog } from '../components/VideoManageDialogs';
+import ChannelAvatar from '../components/ChannelAvatar';
+import SubscribeButton from '../components/SubscribeButton';
+import { channelPath, navigateTo } from '../utils/navigation';
+import { DeleteVideoDialog, EditVideoDialog, VideoDetailsChanges } from '../components/VideoManageDialogs';
+import { updateVideoThumbnail } from '../utils/videoThumbnail';
 import { getEnv } from '../utils/Env';
 import { useAllVideos } from '../useAllVideos';
-import { User } from '../types/user';
+import { getRecommendations } from '../utils/videoOrder';
+import { PublicUser, User } from '../types/user';
 import { Video } from '../types/video';
 import './VideoPage.css';
 
@@ -16,10 +21,12 @@ interface VideoDetails {
   title: string;
   description?: string;
   thumbnail?: string;
+  channelId?: string;
   channelName?: string;
   viewsCount?: number;
   likeCount?: number;
   categories?: string[];
+  tags?: string[];
   uploadDate?: string;
   videoUrl: string;
 }
@@ -83,6 +90,7 @@ export default function VideoPage({
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
   const [videoActionBusy, setVideoActionBusy] = useState(false);
   const [videoActionError, setVideoActionError] = useState('');
+  const [channel, setChannel] = useState<PublicUser | null>(null);
   const { value: videos } = useAllVideos();
   const videoRef = useRef<HTMLVideoElement>(null);
   const userId = user?.id;
@@ -150,6 +158,26 @@ export default function VideoPage({
     };
   }, [videoId, userId]);
 
+  const channelId = video?.channelId;
+
+  // Foto i subscriptors del canal; si falla, es mostra igualment el nom amb l'avatar per defecte
+  useEffect(() => {
+    setChannel(null);
+    if (!channelId) return;
+    let active = true;
+    axios
+      .get<PublicUser>(`${getEnv().API_BASE_URL}/users/${channelId}`)
+      .then((response) => {
+        if (active) setChannel(response.data);
+      })
+      .catch(() => {
+        // Sense dades del canal no cal mostrar cap error
+      });
+    return () => {
+      active = false;
+    };
+  }, [channelId]);
+
   // Autoplay en obrir el vídeo: primer amb so; si el navegador ho bloqueja, en silenci.
   useEffect(() => {
     const player = videoRef.current;
@@ -181,7 +209,13 @@ export default function VideoPage({
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
-  const recommendations = videos.filter((candidate) => String(candidate.id) !== videoId).slice(0, 20);
+  // Primer vídeos de la mateixa categoria; si no n'hi ha prou, s'omple amb vídeos aleatoris
+  const recommendations = getRecommendations(videos, videoId, video?.categories);
+
+  const openAnalytics = () => {
+    window.history.pushState({}, '', `/videos/${videoId}/analytics`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
 
   const openDialog = (kind: 'edit' | 'delete') => {
     setVideoActionError('');
@@ -193,7 +227,7 @@ export default function VideoPage({
     setVideoActionError('');
   }, []);
 
-  const saveVideoDetails = async (details: { title: string; description: string }) => {
+  const saveVideoDetails = async ({ thumbnail, ...details }: VideoDetailsChanges) => {
     setVideoActionBusy(true);
     setVideoActionError('');
     try {
@@ -201,13 +235,28 @@ export default function VideoPage({
         withCredentials: true,
       });
       setVideo((current) => (current ? { ...current, ...details, ...response.data } : current));
-      setDialog(null);
-      onVideosChanged?.();
     } catch {
       setVideoActionError('The video details could not be saved. Please try again.');
-    } finally {
       setVideoActionBusy(false);
+      return;
     }
+
+    if (thumbnail) {
+      try {
+        const thumbnailUrl = await updateVideoThumbnail(videoId, thumbnail, video?.thumbnail);
+        setVideo((current) => (current ? { ...current, thumbnail: thumbnailUrl } : current));
+      } catch {
+        // Les dades ja s'han desat: deixem el diàleg obert per tornar a provar la miniatura
+        setVideoActionError('The details were saved, but the thumbnail could not be updated. Please try again.');
+        setVideoActionBusy(false);
+        onVideosChanged?.();
+        return;
+      }
+    }
+
+    setDialog(null);
+    setVideoActionBusy(false);
+    onVideosChanged?.();
   };
 
   const deleteVideo = async () => {
@@ -338,11 +387,47 @@ export default function VideoPage({
                 </p>
               )}
               <div className="video-owner-row">
-                {video.channelName ? <p className="video-page-channel">{video.channelName}</p> : <span />}
+                {video.channelName ? (
+                  video.channelId ? (
+                    <button
+                      type="button"
+                      className="video-page-channel-link"
+                      onClick={() => navigateTo(channelPath(video.channelId!))}
+                      aria-label={`Go to ${video.channelName} channel`}
+                    >
+                      <ChannelAvatar channelName={video.channelName} pictureUrl={channel?.pictureUrl} />
+                      <span className="video-page-channel-text">
+                        <span className="video-page-channel-name">{video.channelName}</span>
+                        {channel && (
+                          <span className="video-page-channel-subscribers">
+                            {channel.subscribers === 1
+                              ? '1 subscriber'
+                              : `${formatCount(channel.subscribers ?? 0)} subscribers`}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  ) : (
+                    <p className="video-page-channel">{video.channelName}</p>
+                  )
+                ) : (
+                  <span />
+                )}
+                {video.channelId && (
+                  <SubscribeButton
+                    channelId={video.channelId}
+                    user={user}
+                    onLoginClick={onLoginClick}
+                    onSubscribersChange={(subscribers) =>
+                      setChannel((current) => (current?.id === video.channelId ? { ...current, subscribers } : current))
+                    }
+                  />
+                )}
                 {isOwner && (
                   <VideoActionsMenu
                     videoTitle={video.title}
                     onEdit={() => openDialog('edit')}
+                    onViewAnalytics={openAnalytics}
                     onDelete={() => openDialog('delete')}
                   />
                 )}

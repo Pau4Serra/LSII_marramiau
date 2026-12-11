@@ -2,6 +2,7 @@ package com.tecnocampus.LS2.protube_back.configuration;
 
 import com.tecnocampus.LS2.protube_back.services.media.LocalMediaStorage;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -21,6 +22,8 @@ public class MvcConfig implements WebMvcConfigurer {
         registry.addViewController("/videos/{videoId}").setViewName("forward:/index.html");
         registry.addViewController("/profile").setViewName("forward:/index.html");
         registry.addViewController("/upload").setViewName("forward:/index.html");
+        registry.addViewController("/subscriptions").setViewName("forward:/index.html");
+        registry.addViewController("/channels/{channelId}").setViewName("forward:/index.html");
         registry.addViewController("/docs").setViewName("forward:/index.html");
         registry.addViewController("/docs/").setViewName("forward:/index.html");
     }
@@ -34,9 +37,12 @@ public class MvcConfig implements WebMvcConfigurer {
         registry.addResourceHandler("/media/*.mp4", "/media/*.webp")
                 .addResourceLocations(location(local.storeDirectory()));
         // New uploads live in another root; staging directories never match.
-        registry.addResourceHandler("/media/{id:[0-9a-f-]{36}}/video.mp4",
-                        "/media/{id:[0-9a-f-]{36}}/thumbnail.webp")
+        registry.addResourceHandler("/media/{id:[0-9a-f-]{36}}/video.mp4")
                 .addResourceLocations(location(local.uploadDirectory()));
+        // Thumbnails can be replaced while their public URL stays the same.
+        registry.addResourceHandler("/media/{id:[0-9a-f-]{36}}/thumbnail.webp")
+                .addResourceLocations(location(local.uploadDirectory()))
+                .setCacheControl(CacheControl.noStore());
     }
 
     private String location(Path directory) {

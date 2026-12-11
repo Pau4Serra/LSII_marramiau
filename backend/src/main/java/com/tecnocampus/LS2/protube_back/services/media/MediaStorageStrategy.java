@@ -7,5 +7,6 @@ public interface MediaStorageStrategy {
     record UploadResponse(UUID id, String videoUrl, String thumbnailUrl) {}
 
     UploadResponse upload(UUID id, MultipartFile file, MultipartFile thumbnail);
+    UploadResponse updateThumbnail(UUID id, MultipartFile thumbnail);
     UploadResponse urls(UUID id);
 }

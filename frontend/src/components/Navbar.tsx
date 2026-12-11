@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { User } from '../types/user';
+import UserMenu from './UserMenu';
+import { navigateTo } from '../utils/navigation';
 import './Navbar.css';
 
 interface NavbarProps {
   user?: User | null;
   onSearch?: (query: string) => void;
   onLoginClick?: () => void;
+  // Obre la pàgina de perfil des de l'opció "Edit profile" del menú de l'avatar
   onProfileClick?: () => void;
   darkMode?: boolean;
   onToggleTheme?: () => void;
@@ -71,6 +74,24 @@ export const Navbar = ({
 
         {/* Right: Auth / Profile */}
         <div className="navbar-right">
+          {/* Botó de pujar vídeo, només amb sessió iniciada (com el "Create" de YouTube).
+              Es diu "Upload" perquè no es confongui amb el botó "Upload video" de les pàgines */}
+          {user && (
+            <button
+              type="button"
+              className="navbar-upload-btn"
+              aria-label="Upload"
+              title="Upload video"
+              onClick={() => navigateTo('/upload')}
+            >
+              <svg className="navbar-upload-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2.5" y="6" width="13" height="12" rx="2.5" />
+                <path d="m15.5 10.5 5.2-3v9l-5.2-3" />
+                <path d="M9 9.5v5M6.5 12h5" />
+              </svg>
+              <span className="navbar-upload-label">Upload</span>
+            </button>
+          )}
           <button
             type="button"
             className="navbar-theme-toggle"
@@ -89,26 +110,13 @@ export const Navbar = ({
               </svg>
             )}
           </button>
-          {!user ? (
+          {/* Sense sessió només es mostra el botó d'iniciar sessió, sense el cercle del perfil */}
+          {user ? (
+            <UserMenu user={user} onEditProfile={onProfileClick} />
+          ) : (
             <button type="button" className="navbar-login-btn" onClick={onLoginClick}>
               Log in
             </button>
-          ) : null}
-          {user ? (
-            <button type="button" className="navbar-profile-btn" onClick={onProfileClick} aria-label="View profile">
-              {user.pictureUrl ? (
-                <img
-                  src={user.pictureUrl}
-                  alt={user.name || 'User avatar'}
-                  className="navbar-avatar-img"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <span className="navbar-avatar-placeholder" aria-hidden="true" />
-              )}
-            </button>
-          ) : (
-            <div className="navbar-avatar-placeholder" aria-label="User avatar" />
           )}
         </div>
       </div>

@@ -3,17 +3,27 @@ import './App.css';
 import Navbar from './components/Navbar';
 import VideoGrid from './components/VideoGrid';
 import NoSearchResults from './components/NoSearchResults';
+import CategoryFilter from './components/CategoryFilter';
+import LogoLoader from './components/LogoLoader';
+import { useCategories } from './useCategories';
 import { useAllVideos } from './useAllVideos';
 import VideoPage from './pages/VideoPage';
 import ProfilePage from './pages/ProfilePage';
 import UploadPage from './pages/UploadPage';
+import AnalyticsPage from './pages/AnalyticsPage';
+import ChannelPage from './pages/ChannelPage';
+import SubscriptionsPage from './pages/SubscriptionsPage';
 import { getEnv } from './utils/Env';
 import { getSavedProfile } from './utils/profileStorage';
 import { getSavedTheme, saveTheme } from './utils/themeStorage';
+import { LOGOUT_EVENT } from './utils/session';
 import { User } from './types/user';
 import axios from 'axios';
 
 const THEME_STORAGE_KEY = 'protube-dark-mode';
+const STARTUP_POLL_INTERVAL_MS = 200;
+const STARTUP_RETRY_INTERVAL_MS = 1000;
+const STARTUP_REQUEST_TIMEOUT_MS = 10000;
 
 function HomePage({
   user,
@@ -25,6 +35,8 @@ function HomePage({
   videos,
   loading,
   searchQuery,
+  category,
+  onCategoryChange,
 }: {
   user: User | null;
   onLoginClick: () => void;
@@ -35,9 +47,14 @@ function HomePage({
   videos: ReturnType<typeof useAllVideos>['value'];
   loading: ReturnType<typeof useAllVideos>['loading'];
   searchQuery?: string;
+  category: string | null;
+  onCategoryChange: (category: string | null) => void;
 }) {
+  const categories = useCategories();
+  const categoryLabel = categories.find((item) => item.code === category)?.label ?? category ?? undefined;
   // Si la cerca ha acabat i no ha retornat cap vídeo, es mostra l'estat buit en lloc de la graella
-  const showNoResults = loading === 'success' && videos.length === 0 && Boolean(searchQuery?.trim());
+  const showNoResults =
+    loading === 'success' && videos.length === 0 && (Boolean(searchQuery?.trim()) || Boolean(category));
 
   return (
     <>
@@ -50,8 +67,9 @@ function HomePage({
         onProfileClick={onProfileClick}
       />
       <main className="App-main">
+        <CategoryFilter categories={categories} selected={category} onSelect={onCategoryChange} />
         {showNoResults ? (
-          <NoSearchResults query={searchQuery} />
+          <NoSearchResults query={searchQuery} category={categoryLabel} />
         ) : (
           <VideoGrid
             videos={videos.length > 0 ? videos : undefined}
@@ -71,7 +89,8 @@ function App() {
   const [path, setPath] = useState(window.location.pathname);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem(THEME_STORAGE_KEY) === 'true');
-  const { value: videos, loading, searchQuery, searchVideos } = useAllVideos();
+  const [startupReady, setStartupReady] = useState(false);
+  const { value: videos, loading, searchQuery, searchVideos, category, filterByCategory } = useAllVideos(startupReady);
 
   useEffect(() => {
     localStorage.setItem(THEME_STORAGE_KEY, String(darkMode));
@@ -81,6 +100,42 @@ function App() {
     const handlePopState = () => setPath(window.location.pathname);
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const checkStartupStatus = async () => {
+      let retryDelay = STARTUP_POLL_INTERVAL_MS;
+      try {
+        const response = await axios.get<{ ready: boolean }>(`${getEnv().API_BASE_URL}/startup/status`, {
+          timeout: STARTUP_REQUEST_TIMEOUT_MS,
+          signal: controller.signal,
+        });
+        if (cancelled) return;
+
+        if (response.data.ready) {
+          setStartupReady(true);
+          return;
+        }
+      } catch (error) {
+        if (cancelled) return;
+        console.error('Could not check backend startup status.', error);
+        retryDelay = STARTUP_RETRY_INTERVAL_MS;
+      }
+
+      // Un error transitori no ha d'aturar la comprovació i deixar el loader bloquejat.
+      timeoutId = setTimeout(checkStartupStatus, retryDelay);
+    };
+
+    checkStartupStatus();
+    return () => {
+      cancelled = true;
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -97,13 +152,14 @@ function App() {
           return;
         }
 
-        const restoredUser = { ...response.data, ...savedProfile };
+        // The backend owns channel and subscriber data; do not overwrite it with an older local profile.
+        const restoredUser = { ...response.data, name: savedProfile.name, lastname: savedProfile.lastname };
         setCurrentUser(restoredUser);
         if (response.data.name !== savedProfile.name || (response.data.lastname ?? '') !== savedProfile.lastname) {
           try {
             const restored = await axios.patch<User>(
               `${getEnv().API_BASE_URL}/users/${response.data.id}`,
-              restoredUser,
+              { name: restoredUser.name, lastname: restoredUser.lastname ?? '' },
               { withCredentials: true }
             );
             setCurrentUser(restored.data);
@@ -151,19 +207,33 @@ function App() {
     setPath(videoPath);
   };
 
+  const handleViewAnalytics = (video: { id: string | number }) => {
+    const analyticsPath = `/videos/${video.id}/analytics`;
+    window.history.pushState({}, '', analyticsPath);
+    setPath(analyticsPath);
+  };
+
   const handleVideoUploaded = () => {
     // Refresca el llistat de la portada perquè el vídeo nou aparegui a ProTube
     searchVideos();
     handleProfileClick();
   };
 
-  const handleProfileUpdate = (updatedUser: User) => setCurrentUser(updatedUser);
-
-  const handleLogout = () => {
-    setCurrentUser(null);
-    window.history.pushState({}, '', '/');
-    setPath('/');
+  const handleProfileUpdate = (updatedUser: User) => {
+    setCurrentUser(updatedUser);
+    if (updatedUser.channelName !== currentUser?.channelName) searchVideos(searchQuery);
   };
+
+  useEffect(() => {
+    // El menú de l'avatar tanca la sessió al backend i avisa amb aquest event
+    const handleLogout = () => {
+      setCurrentUser(null);
+      window.history.pushState({}, '', '/');
+      setPath('/');
+    };
+    window.addEventListener(LOGOUT_EVENT, handleLogout);
+    return () => window.removeEventListener(LOGOUT_EVENT, handleLogout);
+  }, []);
 
   const toggleTheme = () => {
     const nextDarkMode = !darkMode;
@@ -171,10 +241,37 @@ function App() {
     if (currentUser) saveTheme(currentUser.id, nextDarkMode);
   };
   const videoMatch = path.match(/^\/videos\/([^/]+)$/);
+  const analyticsMatch = path.match(/^\/videos\/([^/]+)\/analytics$/);
+  const channelMatch = path.match(/^\/channels\/([^/]+)$/);
 
   return (
     <div className={`App${darkMode ? ' App--dark' : ''}`}>
-      {path === '/profile' ? (
+      {!startupReady ? (
+        <main className="startup-loading" role="status" aria-label="Loading videos">
+          <LogoLoader />
+          <p>
+            Loading videos, this may take a while
+            <span className="startup-loading__dot" aria-hidden="true">
+              .
+            </span>
+            <span className="startup-loading__dot" aria-hidden="true">
+              .
+            </span>
+            <span className="startup-loading__dot" aria-hidden="true">
+              .
+            </span>
+          </p>
+        </main>
+      ) : path === '/subscriptions' ? (
+        <SubscriptionsPage
+          user={currentUser}
+          onLoginClick={handleLoginClick}
+          darkMode={darkMode}
+          onToggleTheme={toggleTheme}
+          onSearch={handleSearch}
+          onProfileClick={handleProfileClick}
+        />
+      ) : path === '/profile' ? (
         <ProfilePage
           user={currentUser}
           onProfileUpdate={handleProfileUpdate}
@@ -183,9 +280,9 @@ function App() {
           onToggleTheme={toggleTheme}
           onSearch={handleSearch}
           onProfileClick={handleProfileClick}
-          onLogout={handleLogout}
           onVideoClick={handleVideoClick}
           onUploadClick={handleUploadClick}
+          onViewAnalytics={handleViewAnalytics}
           onVideosChanged={() => searchVideos()}
         />
       ) : path === '/upload' ? (
@@ -197,6 +294,28 @@ function App() {
           darkMode={darkMode}
           onToggleTheme={toggleTheme}
           onUploaded={handleVideoUploaded}
+        />
+      ) : analyticsMatch ? (
+        <AnalyticsPage
+          videoId={analyticsMatch[1]}
+          user={currentUser}
+          onLoginClick={handleLoginClick}
+          darkMode={darkMode}
+          onToggleTheme={toggleTheme}
+          onSearch={handleSearch}
+          onProfileClick={handleProfileClick}
+          onVideoClick={handleVideoClick}
+        />
+      ) : channelMatch ? (
+        <ChannelPage
+          channelId={channelMatch[1]}
+          user={currentUser}
+          onLoginClick={handleLoginClick}
+          darkMode={darkMode}
+          onToggleTheme={toggleTheme}
+          onSearch={handleSearch}
+          onProfileClick={handleProfileClick}
+          onVideoClick={handleVideoClick}
         />
       ) : videoMatch ? (
         <VideoPage
@@ -220,6 +339,8 @@ function App() {
           videos={videos}
           loading={loading}
           searchQuery={searchQuery}
+          category={category}
+          onCategoryChange={filterByCategory}
         />
       )}
     </div>

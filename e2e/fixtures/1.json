@@ -1,0 +1,20 @@
+{
+  "title": "E2E Blue Tutorial",
+  "duration": 3,
+  "timestamp": 1735689600,
+  "meta": {
+    "description": "A deterministic education video for browser tests.",
+    "channel": "E2E Academy",
+    "categories": ["Education"],
+    "view_count": 10,
+    "like_count": 2,
+    "comments": [
+      {
+        "text": "This fixture comment came from PostgreSQL.",
+        "author": "E2E Viewer",
+        "timestamp": 1735689600,
+        "like_count": 0
+      }
+    ]
+  }
+}

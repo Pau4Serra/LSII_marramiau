@@ -5,9 +5,7 @@ import lombok.*;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -39,13 +37,13 @@ public class Video {
     @Column(nullable = false)
     private VideoStatus status = VideoStatus.PENDING;
 
-    @ElementCollection
-    @CollectionTable(
-            name = "video_categories",
-            joinColumns = @JoinColumn(name = "video_id")
+    @ManyToMany
+    @JoinTable(
+             name = "video_categories",
+            joinColumns = @JoinColumn(name = "video_id"),
+            inverseJoinColumns = @JoinColumn(name = "category_id"),
+            uniqueConstraints = @UniqueConstraint(columnNames = {"video_id", "category_id"})
     )
-    @Enumerated(EnumType.STRING)
-    @Column(name = "category", nullable = false)
     private List<Category> categories = new ArrayList<>();
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -55,21 +53,20 @@ public class Video {
     @Column(nullable = false)
     private Long viewCount = 0L;
 
+    @Column(nullable = false, updatable = false,
+            columnDefinition = "timestamp(6) with time zone default current_timestamp")
+    private Instant viewTrackingStartedAt = Instant.now();
+
     @Column(nullable = false)
     private Integer likeCount = 0;
 
-    @ManyToMany
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinTable(
             name = "video_tags",
             joinColumns = @JoinColumn(name = "video_id"),
             inverseJoinColumns = @JoinColumn(name = "tag_id")
     )
     private List<Tag> tags = new ArrayList<>();
-
-    @ElementCollection
-    @CollectionTable(name = "video_tag_labels", joinColumns = @JoinColumn(name = "video_id"))
-    @Column(name = "label", nullable = false, length = 100)
-    private Set<String> tagLabels = new LinkedHashSet<>();
 
     @OneToMany(
             mappedBy = "video",

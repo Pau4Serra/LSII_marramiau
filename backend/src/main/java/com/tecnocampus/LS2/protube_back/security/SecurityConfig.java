@@ -4,6 +4,12 @@ package com.tecnocampus.LS2.protube_back.security;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -31,7 +37,17 @@ public class SecurityConfig {
                 .frameOptions(frame -> frame.sameOrigin())
             )
             .csrf(csrf -> csrf.disable())
+            .exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor(
+                    new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                    new OrRequestMatcher(new AntPathRequestMatcher("/api/users/*/subscription"),
+                            new AntPathRequestMatcher("/api/users/me/subscriptions")))
+                    .defaultAuthenticationEntryPointFor(
+                            new LoginUrlAuthenticationEntryPoint("/oauth2/authorization/google"),
+                            AnyRequestMatcher.INSTANCE))
+
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/users/me", "/api/users/me/**")
+                .authenticated()
                 .requestMatchers(
                         "/",
                         "/error",
@@ -42,18 +58,25 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(
                         HttpMethod.GET,
-                        "/videos/{videoId}",
                         "/profile",
                         "/upload",
                         "/docs",
                         "/docs/",
+                        "/subscriptions",
+                        "/channels/{channelId}",
                         "/index.html",
                         "/assets/**",
                         "/media/**",
                         "/protube-logo-no-bg.png",
-                        "/api/videos",
                         "/api/categories",
+                        "/api/startup/status",
+                        "/api/users/{userId}",
+                        "/api/videos",
+                        "/api/videos/by-tags",
                         "/api/videos/search/{query}",
+                        "/api/users/{userId}/videos",
+                        "/api/users/{channelId}/subscription",
+                        "/videos/{videoId}",
                         "/api/videos/{videoId}",
                         "/api/videos/*/comments",
                         "/api/videos/*/like"
@@ -69,6 +92,8 @@ public class SecurityConfig {
                         "/upload",
                         "/docs",
                         "/docs/",
+                        "/subscriptions",
+                        "/channels/{channelId}",
                         "/index.html",
                         "/media/**",
                         "/protube-logo-no-bg.png"

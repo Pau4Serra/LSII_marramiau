@@ -38,6 +38,14 @@ class VideosControllerTest {
     }
 
     @Test
+    void tagEndpointPassesRequestedTagsToService() {
+        var tags = List.of("Blow", "Pop");
+        when(videoService.findVideosByTags(tags)).thenReturn(List.of());
+        assertEquals(List.of(), videosController.getVideosByTags(tags).getBody());
+        org.mockito.Mockito.verify(videoService).findVideosByTags(tags);
+    }
+
+    @Test
     void searchAndUploadEndpointsReturnExpectedResponses() {
         when(videoService.filterVideos("test", null)).thenReturn(List.of());
         assertEquals(List.of(), videosController.getVideosByName("test", null).getBody());

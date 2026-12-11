@@ -1,7 +1,7 @@
 package com.tecnocampus.LS2.protube_back.services;
 
 import com.tecnocampus.LS2.protube_back.model.User;
-import com.tecnocampus.LS2.protube_back.model.Category;
+import com.tecnocampus.LS2.protube_back.model.CategoryCode;
 import com.tecnocampus.LS2.protube_back.model.Video;
 import com.tecnocampus.LS2.protube_back.model.VideoStatus;
 import com.tecnocampus.LS2.protube_back.model.dto.RequestDTO.CreateVideoRequestDTO;
@@ -44,6 +44,8 @@ class VideoServiceTest {
         video.setDuration(125);
         var channel = new User();
         channel.setName("Channel");
+        channel.setId(UUID.randomUUID());
+        channel.setChannelName("Public channel");
         video.setChannel(channel);
         video.setOciAvailable(true);
         when(media.urls(video.getId())).thenReturn(new UploadResponse(video.getId(),
@@ -55,7 +57,8 @@ class VideoServiceTest {
 
         var response = service.getVideos().getFirst();
         assertEquals("First video", response.title());
-        assertEquals("Channel", response.channelName());
+        assertEquals("Public channel", response.channelName());
+        assertEquals(channel.getId(), response.channelId());
         assertEquals(List.of(response), service.findVideosByName(" First "));
         assertEquals(List.of(response), service.findVideosByName(" "));
         assertEquals(Optional.of(response), service.findVideoById(video.getId()));
@@ -70,6 +73,7 @@ class VideoServiceTest {
         when(principal.getSubject()).thenReturn("subject");
         var channel = new User();
         channel.setName("Channel");
+        channel.setChannelName("Channel");
         var file = new MockMultipartFile("file", "video.mp4", "video/mp4", new byte[] {1});
         var thumbnail = new MockMultipartFile("thumbnail", "thumbnail.webp", "image/webp", new byte[] {2});
         when(users.findUserByGoogleSubject("subject")).thenReturn(channel);
@@ -86,13 +90,14 @@ class VideoServiceTest {
             return video;
         });
 
-        var metadata = new VideoMetadataRequestDTO("Description", List.of("FILM_AND_ANIMATION", "Music", "MUSIC"), List.of(), 0L, 0, "", 0);
+        var metadata = new VideoMetadataRequestDTO("Description", List.of("FILM_AND_ANIMATION", "Music", "MUSIC"), List.of(" live ", "live"), 0L, 0, "", 0);
         var response = service.uploadVideo(new CreateVideoRequestDTO("Video", 25, metadata), file, thumbnail, principal);
         assertEquals("https://example.com/video.mp4", response.videoUrl());
         verify(media).upload(eq(response.id()), same(file), same(thumbnail));
         assertEquals("Channel", response.channelName());
-        assertEquals(List.of(Category.FILM_AND_ANIMATION,
-                Category.MUSIC), response.categories());
+        assertEquals(List.of(CategoryCode.FILM_AND_ANIMATION,
+                CategoryCode.MUSIC), response.categories());
+        assertEquals(List.of("live", "live"), response.tags());
     }
 
     @Test
@@ -117,8 +122,36 @@ class VideoServiceTest {
         visible.setChannel(new User()); visible.setDuration(1);
         when(media.isLocal()).thenReturn(localMode);
         when(media.urls(visible.getId())).thenReturn(new UploadResponse(visible.getId(), "video", "thumbnail"));
-        when(videos.findByCategoryAndTitle(Category.MUSIC, "guitar", VideoStatus.ACTIVE)).thenReturn(List.of(visible, hidden));
-        assertEquals(List.of(visible.getId()), service.filterVideos(" guitar ", Category.MUSIC).stream().map(v -> v.id()).toList());
+        when(videos.findByCategoryAndTitle(CategoryCode.MUSIC, "guitar", VideoStatus.ACTIVE)).thenReturn(List.of(visible, hidden));
+        assertEquals(List.of(visible.getId()), service.filterVideos(" guitar ", CategoryCode.MUSIC).stream().map(v -> v.id()).toList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void tagSearchNormalizesLabelsAndRespectsStorageMode(boolean localMode) {
+        var visible = new Video();
+        var hidden = new Video();
+        visible.setLocalAvailable(localMode);
+        visible.setOciAvailable(!localMode);
+        hidden.setLocalAvailable(!localMode);
+        hidden.setOciAvailable(localMode);
+        visible.setChannel(new User());
+        visible.setDuration(1);
+        when(media.isLocal()).thenReturn(localMode);
+        when(media.urls(visible.getId())).thenReturn(new UploadResponse(visible.getId(), "video", "thumbnail"));
+        when(videos.findByAnyTag(List.of("blow", "pop"), VideoStatus.ACTIVE)).thenReturn(List.of(visible, hidden));
+        assertEquals(List.of(visible.getId()), service.findVideosByTags(List.of(" Blow ", "POP", "blow"))
+                .stream().map(v -> v.id()).toList());
+    }
+
+    @Test
+    void tagSearchRejectsMissingEmptyAndInvalidTags() {
+        for (List<String> tags : java.util.Arrays.<List<String>>asList(
+                null, List.of(), List.of(" "), List.of("x".repeat(101)), java.util.Arrays.asList("live", null))) {
+            var error = assertThrows(ResponseStatusException.class, () -> service.findVideosByTags(tags));
+            assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        }
+        verifyNoInteractions(videos, media);
     }
 
     @Test

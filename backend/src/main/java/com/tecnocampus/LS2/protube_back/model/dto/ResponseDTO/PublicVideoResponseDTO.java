@@ -1,6 +1,6 @@
 package com.tecnocampus.LS2.protube_back.model.dto.ResponseDTO;
 
-import com.tecnocampus.LS2.protube_back.model.Category;
+import com.tecnocampus.LS2.protube_back.model.CategoryCode;
 
 import java.time.Instant;
 import java.util.List;
@@ -12,10 +12,11 @@ public record PublicVideoResponseDTO(
     int duration,
     String description,
     String thumbnail,
+    UUID channelId,
     String channelName,
     Long viewsCount,
     int likeCount,
-    List<Category> categories,
+    List<CategoryCode> categories,
     //List<Comment> comments,
     Instant uploadDate,
     String videoUrl,

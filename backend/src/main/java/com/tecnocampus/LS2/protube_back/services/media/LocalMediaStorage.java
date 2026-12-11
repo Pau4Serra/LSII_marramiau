@@ -100,12 +100,17 @@ public class LocalMediaStorage implements MediaStorageStrategy {
 
     // Idempotent catalog copy. Originals are never renamed, moved or overwritten.
     public synchronized void publishCatalog(UUID id, Path file, Path thumbnail) throws IOException {
+        publishCatalog(id, file, thumbnail, false);
+    }
+
+    public synchronized void publishCatalog(UUID id, Path file, Path thumbnail, boolean existingVideo) throws IOException {
         if (!hasCatalog()) throw new IllegalStateException("Catalog directories are not configured");
         Path destination = uploadDirectory.resolve(id.toString());
         if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
             if (!Files.isDirectory(destination, LinkOption.NOFOLLOW_LINKS)
                     || !sameFile(file, destination.resolve("video.mp4"))
-                    || !sameFile(thumbnail, destination.resolve("thumbnail.webp"))) {
+                    || !(existingVideo ? complete(destination.resolve("thumbnail.webp"))
+                                       : sameFile(thumbnail, destination.resolve("thumbnail.webp")))) {
                 throw new IOException("Existing UUID folder contains an incomplete, unsafe or different pair: " + id);
             }
             return;
@@ -117,8 +122,39 @@ public class LocalMediaStorage implements MediaStorageStrategy {
     }
 
     private boolean sameFile(Path source, Path target) throws IOException {
-        return Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && Files.size(target) > 0
+        return complete(target)
                 && Files.mismatch(source, target) == -1;
+    }
+
+    private boolean complete(Path target) throws IOException {
+        return Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && Files.size(target) > 0;
+    }
+
+    @Override
+    public synchronized UploadResponse updateThumbnail(UUID id, MultipartFile thumbnail) {
+        if (!isEnabled()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "LOCAL storage is not enabled");
+        }
+        Path destination = uploadDirectory.resolve(id.toString());
+        try {
+            if (!Files.isDirectory(destination, LinkOption.NOFOLLOW_LINKS)
+                    || !complete(destination.resolve("video.mp4"))
+                    || !complete(destination.resolve("thumbnail.webp"))) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Local video media not found");
+            }
+            // Write next to the target, then replace atomically: readers see a complete image.
+            Path staging = Files.createTempFile(destination, ".thumbnail-", ".webp");
+            try {
+                thumbnail.transferTo(staging);
+                Files.move(staging, destination.resolve("thumbnail.webp"),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(staging);
+            }
+        } catch (IOException error) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Cannot update local thumbnail", error);
+        }
+        return urls(id);
     }
 
     @FunctionalInterface

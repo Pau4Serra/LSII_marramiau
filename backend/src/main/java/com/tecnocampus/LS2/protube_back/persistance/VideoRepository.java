@@ -2,16 +2,16 @@
 package com.tecnocampus.LS2.protube_back.persistance;
 
 import com.tecnocampus.LS2.protube_back.model.Video;
-import com.tecnocampus.LS2.protube_back.model.Category;
+import com.tecnocampus.LS2.protube_back.model.CategoryCode;
 import com.tecnocampus.LS2.protube_back.model.VideoStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,11 +20,17 @@ import java.util.UUID;
 public interface VideoRepository extends JpaRepository<Video, UUID> {
 
     @Query("""
-            select v from Video v
-            where v.status = :status and :category member of v.categories
+            select v from Video v join v.categories c
+            where v.status = :status and c.id = :category
               and locate(lower(:query), lower(v.title)) > 0
             """)
-    List<Video> findByCategoryAndTitle(Category category, String query, VideoStatus status);
+    List<Video> findByCategoryAndTitle(CategoryCode category, String query, VideoStatus status);
+
+    @Query("""
+            select distinct v from Video v join v.tags t
+            where v.status = :status and lower(t.label) in :tags
+            """)
+    List<Video> findByAnyTag(List<String> tags, VideoStatus status);
 
     List<Video> findByChannel_GoogleSubjectAndStatus(String subject, VideoStatus status);
 
@@ -48,7 +54,7 @@ public interface VideoRepository extends JpaRepository<Video, UUID> {
             select v from VideoLike liked
             join liked.video v
             where liked.user.googleSubject = :subject and v.status = :status
-            order by v.uploadDate desc, v.id
+            order by liked.createdAt desc nulls last, v.id desc
             """)
     List<Video> findLikedVideosByGoogleSubject(String subject, VideoStatus status);
 
@@ -63,6 +69,8 @@ public interface VideoRepository extends JpaRepository<Video, UUID> {
             """)
     List<VideoAnalytics> getAnalyticsByOwner(String subject);
 
+    List<Video> findByChannel_IdAndStatus(UUID userId, VideoStatus videoStatus);
+
     interface VideoAnalytics {
         UUID getId();
         String getTitle();
@@ -73,10 +81,4 @@ public interface VideoRepository extends JpaRepository<Video, UUID> {
         Long getCommentCount();
     }
 
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            update Video v set v.viewCount = v.viewCount + 1
-            where v.id = :videoId and v.status = :status
-            """)
-    int incrementViewCount(UUID videoId, VideoStatus status);
 }

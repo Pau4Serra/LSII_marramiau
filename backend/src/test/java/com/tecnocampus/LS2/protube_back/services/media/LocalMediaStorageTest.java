@@ -119,6 +119,60 @@ class LocalMediaStorageTest {
     }
 
     @Test
+    void replacesOnlyTheThumbnailAndPreservesItWhenTheCatalogIsReloaded() throws Exception {
+        Path store = Files.createDirectory(root.resolve("files"));
+        Path originalVideo = Files.write(store.resolve("0.mp4"), new byte[]{1});
+        Path originalThumbnail = Files.write(store.resolve("0.webp"), new byte[]{2});
+        Path uploads = root.resolve("uploads");
+        var storage = storage(store, uploads);
+        UUID id = UUID.randomUUID();
+        storage.publishCatalog(id, originalVideo, originalThumbnail);
+        var replacement = new MockMultipartFile("thumbnail", "../../evil.webp", "image/webp", new byte[]{7, 8, 9});
+        assertEquals(storage.urls(id), storage.updateThumbnail(id, replacement));
+        assertArrayEquals(new byte[]{1}, Files.readAllBytes(uploads.resolve(id + "/video.mp4")));
+        assertArrayEquals(new byte[]{7, 8, 9}, Files.readAllBytes(uploads.resolve(id + "/thumbnail.webp")));
+        storage.publishCatalog(id, originalVideo, originalThumbnail, true);
+        assertArrayEquals(new byte[]{7, 8, 9}, Files.readAllBytes(uploads.resolve(id + "/thumbnail.webp")));
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(originalThumbnail));
+        try (var files = Files.list(uploads.resolve(id.toString()))) { assertEquals(2, files.count()); }
+    }
+
+    @Test
+    void failedReplacementKeepsThePreviousThumbnailAndCleansUpStaging() throws Exception {
+        var storage = storage(Files.createDirectory(root.resolve("files")), root.resolve("uploads"));
+        UUID id = UUID.randomUUID();
+        storage.upload(id, video, thumbnail);
+        var broken = mock(MultipartFile.class);
+        doAnswer(call -> {
+            Files.write(call.getArgument(0, Path.class), new byte[]{9});
+            throw new IOException("write failed");
+        }).when(broken).transferTo(any(Path.class));
+        var error = assertThrows(ResponseStatusException.class, () -> storage.updateThumbnail(id, broken));
+        assertEquals(500, error.getStatusCode().value());
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(root.resolve("uploads/" + id + "/thumbnail.webp")));
+        try (var files = Files.list(root.resolve("uploads/" + id))) { assertEquals(2, files.count()); }
+    }
+
+    @Test
+    void refusesToReplaceMissingIncompleteOrDisabledMedia() throws Exception {
+        var disabled = new LocalMediaStorage("", "", "http://localhost:8080", "oci");
+        assertEquals(503, assertThrows(ResponseStatusException.class,
+                () -> disabled.updateThumbnail(UUID.randomUUID(), thumbnail)).getStatusCode().value());
+        var storage = storage(Files.createDirectory(root.resolve("files")), root.resolve("uploads"));
+        UUID id = UUID.randomUUID();
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+                () -> storage.updateThumbnail(id, thumbnail)).getStatusCode().value());
+        storage.upload(id, video, thumbnail);
+        Files.delete(root.resolve("uploads/" + id + "/video.mp4"));
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+                () -> storage.updateThumbnail(id, thumbnail)).getStatusCode().value());
+        Files.write(root.resolve("uploads/" + id + "/video.mp4"), new byte[]{1});
+        Files.write(root.resolve("uploads/" + id + "/thumbnail.webp"), new byte[0]);
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+                () -> storage.updateThumbnail(id, thumbnail)).getStatusCode().value());
+    }
+
+    @Test
     void resolvesSymlinkAliasesAndMissingChildren() throws Exception {
         Path store = Files.createDirectory(root.resolve("files"));
         Path alias = root.resolve("alias");

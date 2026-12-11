@@ -2,13 +2,15 @@ import './NoSearchResults.css';
 
 export interface NoSearchResultsProps {
   query?: string;
+  // Nom de la categoria seleccionada, si n'hi ha
+  category?: string;
 }
 
 /**
  * Estat buit que es mostra quan una cerca no retorna cap vídeo.
  * Inclou una il·lustració, el terme cercat (si n'hi ha) i un consell per tornar-ho a provar.
  */
-export const NoSearchResults = ({ query }: NoSearchResultsProps) => {
+export const NoSearchResults = ({ query, category }: NoSearchResultsProps) => {
   const trimmedQuery = query?.trim();
 
   return (
@@ -31,12 +33,28 @@ export const NoSearchResults = ({ query }: NoSearchResultsProps) => {
       </svg>
 
       <h2 className="no-search-results__title">No videos found</h2>
-      {trimmedQuery && (
+      {trimmedQuery ? (
         <p className="no-search-results__query">
           We couldn't find any results for <strong>"{trimmedQuery}"</strong>
+          {category && (
+            <>
+              {' '}
+              in <strong>{category}</strong>
+            </>
+          )}
         </p>
+      ) : (
+        category && (
+          <p className="no-search-results__query">
+            There are no videos in <strong>{category}</strong> yet.
+          </p>
+        )
       )}
-      <p className="no-search-results__hint">Try searching again with different words or check your spelling.</p>
+      <p className="no-search-results__hint">
+        {category && !trimmedQuery
+          ? 'Try another category or clear the filter.'
+          : 'Try searching again with different words or check your spelling.'}
+      </p>
     </section>
   );
 };

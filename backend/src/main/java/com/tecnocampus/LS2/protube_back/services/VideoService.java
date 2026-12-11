@@ -19,9 +19,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -79,6 +78,14 @@ public class VideoService {
         } catch (IllegalArgumentException error) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid category", error);
         }
+        if (request.meta().tags() != null) {
+            for (String tag : request.meta().tags()) {
+                if (tag == null || tag.isBlank() || tag.strip().length() > 100) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid tag");
+                }
+                video.getTags().add(new Tag(tag.strip()));
+            }
+        }
         media.upload(video.getId(), file, thumbnail);
         video.setLocalAvailable(media.isLocal());
         video.setOciAvailable(!media.isLocal());
@@ -115,15 +122,36 @@ public class VideoService {
     }
 
     @Transactional(readOnly = true)
-    public List<PublicVideoResponseDTO> filterVideos(String query, Category category) {
+    public List<PublicVideoResponseDTO> filterVideos(String query, CategoryCode category) {
         if (category == null) return findVideosByName(query);
         return videoRepository.findByCategoryAndTitle(category, query == null ? "" : query.trim(), VideoStatus.ACTIVE)
                 .stream().filter(this::isAvailable).map(this::mapToResponse).toList();
     }
 
     @Transactional(readOnly = true)
+    public List<PublicVideoResponseDTO> findVideosByTags(List<String> tags) {
+        if (tags == null || tags.isEmpty() || tags.stream().anyMatch(
+                tag -> tag == null || tag.isBlank() || tag.strip().length() > 100)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least one valid tag is required");
+        }
+        List<String> normalized = tags.stream().map(String::strip)
+                .map(tag -> tag.toLowerCase(Locale.ROOT)).distinct().toList();
+        return videoRepository.findByAnyTag(normalized, VideoStatus.ACTIVE).stream()
+                .filter(this::isAvailable).map(this::mapToResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<PublicVideoResponseDTO> getOwnVideos(String subject) {
         return videoRepository.findByChannel_GoogleSubjectAndStatus(subject, VideoStatus.ACTIVE)
+                .stream().filter(this::isAvailable).map(this::mapToResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicVideoResponseDTO> getUserVideos(UUID userId) {
+        if (!userRepository.existsById(userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+        return videoRepository.findByChannel_IdAndStatus(userId, VideoStatus.ACTIVE)
                 .stream().filter(this::isAvailable).map(this::mapToResponse).toList();
     }
 
@@ -204,13 +232,6 @@ public class VideoService {
     }
 
     @Transactional
-    public void recordView(UUID videoId) {
-        if (videoRepository.incrementViewCount(videoId, VideoStatus.ACTIVE) == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Active video not found");
-        }
-    }
-
-    @Transactional
     public PublicVideoResponseDTO updateMetadata(UUID videoId, String subject, UpdateVideoMetadataRequestDTO request) {
         Video video = videoRepository.findActiveVideoForUpdate(videoId, VideoStatus.ACTIVE)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Active video not found"));
@@ -225,12 +246,36 @@ public class VideoService {
             video.setDescription(request.description());
         }
         if (request.categories() != null) {
-            video.setCategories(new ArrayList<>(new LinkedHashSet<>(request.categories())));
+            video.getCategories().clear();
+            request.categories().stream().distinct().map(Category::new).forEach(video.getCategories()::add);
         }
         if (request.tags() != null) {
-            video.getTagLabels().clear();
-            request.tags().stream().map(String::strip).forEach(video.getTagLabels()::add);
+            video.getTags().clear();
+            request.tags().stream().map(String::strip).distinct().map(Tag::new).forEach(video.getTags()::add);
         }
+        return mapToResponse(video);
+    }
+
+    @Transactional
+    public PublicVideoResponseDTO updateThumbnail(UUID videoId, String subject, MultipartFile thumbnail) {
+        if (subject == null || subject.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login required");
+        }
+        Video video = videoRepository.findActiveVideoForUpdate(videoId, VideoStatus.ACTIVE)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Active video not found"));
+        if (!video.getChannel().getGoogleSubject().equals(subject)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the video owner can edit the thumbnail");
+        }
+        if (!isAvailable(video)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Video unavailable in the selected storage");
+        }
+        if (thumbnail == null || thumbnail.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thumbnail is required");
+        }
+        if (!"image/webp".equals(thumbnail.getContentType())) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Expected a WEBP thumbnail");
+        }
+        media.updateThumbnail(videoId, thumbnail);
         return mapToResponse(video);
     }
 
@@ -238,7 +283,7 @@ public class VideoService {
         return media.isLocal() ? video.isLocalAvailable() : video.isOciAvailable();
     }
 
-    private PublicVideoResponseDTO mapToResponse(Video video) {
+    PublicVideoResponseDTO mapToResponse(Video video) {
         MediaStorageStrategy.UploadResponse urls = media.urls(video.getId());
         return new PublicVideoResponseDTO(
             video.getId(),
@@ -246,13 +291,14 @@ public class VideoService {
             video.getDuration(),
             video.getDescription(),
             urls.thumbnailUrl(),
-            video.getChannel().getName(),
+            video.getChannel().getId(),
+            video.getChannel().getChannelName(),
             video.getViewCount(),
             video.getLikeCount(),
-            video.getCategories(),
+            video.getCategories().stream().map(Category::getId).toList(),
             video.getUploadDate(),
             urls.videoUrl(),
-            video.getTagLabels().stream().sorted().toList()
+            video.getTags().stream().map(Tag::getLabel).sorted().toList()
         );
     }
 }

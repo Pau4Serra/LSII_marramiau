@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import App from '../../App';
 import { saveProfile } from '../../utils/profileStorage';
@@ -12,16 +12,16 @@ const mockVideos = [
   { id: 2, title: 'Segon vídeo' },
 ];
 
-// Respon segons la URL: /users/me falla (sense sessió), /videos retorna el llistat i /videos/search/... la cerca
-const mockGet = (searchResults: unknown[]) => {
+// /users/me falla (sense sessió) i /videos retorna el catàleg complet per filtrar al frontend.
+const mockGet = (videos: unknown[] = mockVideos) => {
   jest.mocked(axios.get).mockImplementation((url: string) => {
     if (url.endsWith('/users/me')) {
       return Promise.reject(new Error('Unauthorized'));
     }
-    if (url.includes('/videos/search/')) {
-      return Promise.resolve({ status: 200, data: searchResults });
+    if (url.endsWith('/startup/status')) {
+      return Promise.resolve({ status: 200, data: { ready: true } });
     }
-    return Promise.resolve({ status: 200, data: mockVideos });
+    return Promise.resolve({ status: 200, data: videos });
   });
 };
 
@@ -41,18 +41,23 @@ describe('App search results', () => {
     const oauthUser = {
       id: 'user-1',
       name: 'OAuth Name',
+      channelName: 'OAuth Channel',
+      subscribers: 25,
       lastname: 'OAuth Surname',
       email: 'user@example.com',
     };
-    const savedProfile = { name: 'Custom Name', lastname: 'Custom Surname' };
+    const savedProfile = { name: 'Custom Name', lastname: 'Custom Surname', channelName: 'Stale local channel' };
     saveProfile(oauthUser.id, savedProfile);
     jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/startup/status')) {
+        return Promise.resolve({ status: 200, data: { ready: true } });
+      }
       if (url.endsWith('/users/me')) return Promise.resolve({ status: 200, data: oauthUser });
       return Promise.resolve({ status: 200, data: [] });
     });
     jest.mocked(axios.patch).mockResolvedValue({
       status: 200,
-      data: { ...oauthUser, ...savedProfile },
+      data: { ...oauthUser, name: savedProfile.name, lastname: savedProfile.lastname },
     });
     window.history.pushState({}, '', '/profile');
 
@@ -61,11 +66,40 @@ describe('App search results', () => {
     await waitFor(() => {
       expect(axios.patch).toHaveBeenCalledWith(
         'other/users/user-1',
-        { ...oauthUser, ...savedProfile },
+        { name: savedProfile.name, lastname: savedProfile.lastname },
         { withCredentials: true }
       );
     });
     expect(await screen.findByLabelText('Name')).toHaveValue('Custom Name');
+    expect(await screen.findByLabelText('Channel name')).toHaveValue('OAuth Channel');
+    expect(screen.getByText('25 subscribers')).toBeInTheDocument();
+  });
+
+  it('logs out from the avatar menu and goes back to the home page as a guest', async () => {
+    const user = {
+      id: 'user-1',
+      name: 'Taylor',
+      channelName: 'Taylor Channel',
+      subscribers: 0,
+      email: 'u@example.com',
+    };
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/startup/status')) return Promise.resolve({ status: 200, data: { ready: true } });
+      if (url.endsWith('/users/me')) return Promise.resolve({ status: 200, data: user });
+      return Promise.resolve({ status: 200, data: [] });
+    });
+    jest.mocked(axios.post).mockResolvedValueOnce({ status: 204 });
+    window.history.pushState({}, '', '/profile');
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open account menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
+
+    expect(await screen.findByRole('button', { name: 'Log in' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open account menu' })).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+    expect(axios.post).toHaveBeenCalledWith('other/auth/logout', null, { withCredentials: true });
   });
 
   it('restores the account theme even when the logged-out theme is different', async () => {
@@ -76,6 +110,9 @@ describe('App search results', () => {
       email: 'user@example.com',
     };
     jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/startup/status')) {
+        return Promise.resolve({ status: 200, data: { ready: true } });
+      }
       if (url.endsWith('/users/me')) return Promise.resolve({ status: 200, data: user });
       return Promise.resolve({ status: 200, data: [] });
     });
@@ -93,7 +130,7 @@ describe('App search results', () => {
   });
 
   it('shows the empty state with the searched term when the search returns no videos', async () => {
-    mockGet([]);
+    mockGet();
     render(<App />);
     expect(await screen.findByText('Primer vídeo')).toBeInTheDocument();
 
@@ -103,11 +140,42 @@ describe('App search results', () => {
     expect(screen.getByText('"zzzz"')).toBeInTheDocument();
     expect(screen.queryByText('Primer vídeo')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Videos Grid' })).not.toBeInTheDocument();
-    expect(axios.get).toHaveBeenCalledWith(expect.stringMatching(/\/videos\/search\/zzzz$/));
+    expect(axios.get).toHaveBeenLastCalledWith(expect.stringMatching(/\/videos$/));
+  });
+
+  it('keeps the loading page visible until startup is ready, then loads videos', async () => {
+    jest.useFakeTimers();
+    let statusChecks = 0;
+    jest.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.endsWith('/startup/status')) {
+        statusChecks += 1;
+        return Promise.resolve({ status: 200, data: { ready: statusChecks > 1 } });
+      }
+      if (url.endsWith('/users/me')) return Promise.reject(new Error('Unauthorized'));
+      return Promise.resolve({ status: 200, data: mockVideos });
+    });
+
+    try {
+      render(<App />);
+      expect(screen.getByRole('status')).toHaveAccessibleName('Loading videos');
+      expect(within(screen.getByRole('status')).getByTestId('logo-loader')).toBeInTheDocument();
+      expect(axios.get).not.toHaveBeenCalledWith(expect.stringMatching(/\/videos$/));
+
+      await act(async () => {
+        await Promise.resolve();
+        await jest.advanceTimersByTimeAsync(200);
+      });
+
+      expect(screen.getByText('Primer vídeo')).toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(statusChecks).toBe(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('keeps showing the video grid when the search returns videos', async () => {
-    mockGet([{ id: 3, title: 'Resultat de cerca' }]);
+    mockGet([...mockVideos, { id: 3, title: 'Resultat de cerca' }]);
     render(<App />);
     await screen.findByText('Primer vídeo');
 
@@ -118,7 +186,7 @@ describe('App search results', () => {
   });
 
   it('goes back to the grid after an empty search when searching with an empty term', async () => {
-    mockGet([]);
+    mockGet();
     render(<App />);
     await screen.findByText('Primer vídeo');
 
@@ -129,5 +197,22 @@ describe('App search results', () => {
 
     await waitFor(() => expect(screen.getByText('Primer vídeo')).toBeInTheDocument());
     expect(screen.queryByRole('heading', { name: 'No videos found' })).not.toBeInTheDocument();
+  });
+
+  it('matches video tags and descriptions', async () => {
+    mockGet([
+      { id: 1, title: 'A video', tags: ['cats'], description: 'A playful story' },
+      { id: 2, title: 'Another video', tags: ['travel'], description: 'About the ocean' },
+    ]);
+    render(<App />);
+    await screen.findByText('A video');
+
+    search('cats');
+    expect(await screen.findByText('A video')).toBeInTheDocument();
+    expect(screen.queryByText('Another video')).not.toBeInTheDocument();
+
+    search('ocean');
+    expect(await screen.findByText('Another video')).toBeInTheDocument();
+    expect(screen.queryByText('A video')).not.toBeInTheDocument();
   });
 });
